@@ -653,13 +653,13 @@ static void overlays_fit_in_both_languages(void)
 }
 
 // ---------------------------------------------------------------- wykres
-static void open_chart(void) { fresh(); for (int i = 0; i < PAGE_CHART; i++) swipe(-300); CHECK(ui_page() == PAGE_CHART); }
+static void open_chart(void) { chart_zoom = 0; fresh(); for (int i = 0; i < PAGE_CHART; i++) swipe(-300); CHECK(ui_page() == PAGE_CHART); }
 static int plot_x(int i) { return PLOT_X + i * (PLOT_W - 1) / (HISTORY_LEN - 1); }
 static int plot_y(param_t p, float v) { return PLOT_Y + (int)lroundf((PLOT_H - 1) * (1 - (v - PARAMS[p].chart_min) / (PARAMS[p].chart_max - PARAMS[p].chart_min))); }
 static uint16_t dot(int i, param_t p, float v) { return s_fb[plot_y(p, v) * W + plot_x(i)]; }
 static void feed(int n, float oil, float dsg)
 {
-  while (n--) { if (isnan(oil)) s_app.car.has[F_OIL] = false; else put(F_OIL, oil); put(F_DSG, dsg); history_push(ui_history(), &s_app.car, s_app.now); }
+  while (n--) { if (isnan(oil)) s_app.car.has[F_OIL] = false; else put(F_OIL, oil); put(F_DSG, dsg); history_push(&ui_history()->slow, &s_app.car, s_app.now); }
 }
 static void redraw(void) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
 
@@ -696,9 +696,9 @@ static void history_grows_on_every_page(void)
   fresh();
   for (int page = 0; page < PAGES; page++)
   {
-    const int before = ui_history()->n;
+    const int before = ui_history()->slow.n;
     for (int k = 0; k < 40; k++) { s_app.now += 50; put(F_OIL, 50); run(50); }
-    CHECK(ui_history()->n == before + 2);
+    CHECK(ui_history()->slow.n == before + 2);
     swipe(-300);
   }
 }
@@ -736,12 +736,55 @@ static void both_gears_go_on_the_chart(void)
   {
     put(F_GEAR_REQ, (float)(i / 100 + 1));
     put(F_GEAR, (float)(i < 20 ? 1 : (i - 20) / 100 + 1));  // tu zadany wyprzedza o 20 s, żeby było to widać na obrazie
-    history_push(ui_history(), &s_app.car, s_app.now);
+    history_push(&ui_history()->slow, &s_app.car, s_app.now);
   }
   redraw();
   CHECK(dot(110, P_GEAR_REQ, 2) == pixel(TH_ACCENT) && dot(110, P_GEAR, 1) == pixel(TH_SERIES2));
   CHECK(dot(550, P_GEAR_REQ, 6) == pixel(TH_ACCENT));
   save("wykres-biegi");
+}
+#define ZOOM_OUT 366
+#define ZOOM_IN 434
+static void plus_and_minus_change_the_period(void)
+{
+  open_chart();
+  static const char *const FROM[ZOOMS] = {"-10 min", "-4 min", "-2 min", "-1 min", "-30 s"}, *const HALF[ZOOMS] = {"-5 min", "-2 min", "-1 min", "-30 s", "-15 s"};
+  for (int z = 0; z < ZOOMS; z++)
+  {
+    CHECK(chart_zoom == z && see(FROM[z]) && see(HALF[z]) && see("teraz"));
+    press(ZOOM_IN, 420, 60);
+  }
+  CHECK(chart_zoom == ZOOMS - 1 && see("-30 s"));  // dalej się nie da
+  swipe(-300); swipe(300);
+  CHECK(ui_page() == PAGE_CHART && see("-30 s"));  // zostaje po zmianie strony
+  for (int z = 0; z < ZOOMS + 1; z++) press(ZOOM_OUT, 420, 60);
+  CHECK(chart_zoom == 0 && see("-10 min") && !see(PICKER));
+  press(ZOOM_IN, 420, 3100);
+  CHECK(see(PANEL) && chart_zoom == 0);  // przytrzymanie nadal otwiera ustawienia
+}
+static void a_gear_change_is_clear_when_zoomed_in(void)
+{
+  open_chart();
+  s_set.chart[0] = P_GEAR_REQ; s_set.chart[1] = P_GEAR;
+  swipe(-300); swipe(300);
+  chart_zoom = ZOOMS - 1;
+  swipe(-300); swipe(300);
+  for (int i = 0; i < 150; i++)
+  {
+    put(F_GEAR_REQ, i < 75 ? 3 : 4); put(F_GEAR, i < 82 ? 3 : 4);  // 1,4 s później
+    history_push(&ui_history()->fast, &s_app.car, s_app.now);
+  }
+  redraw();
+  int apart = 0, line = 0;
+  for (int x = PLOT_X; x < PLOT_X + PLOT_W; x++)
+  {
+    const bool four = s_fb[plot_y(P_GEAR_REQ, 4) * W + x] == pixel(TH_ACCENT), three = s_fb[plot_y(P_GEAR, 3) * W + x] == pixel(TH_SERIES2);
+    apart += four && three;
+    line += four || s_fb[plot_y(P_GEAR, 3) * W + x] == pixel(TH_ACCENT);
+  }
+  CHECK(apart >= 24 && apart <= 40);
+  CHECK(line >= PLOT_W - 4);  // próbki są co 4,5 piksela, a linia ciągła
+  save("wykres-zoom");
 }
 static void holding_a_chart_tile_opens_the_panel(void)
 {
@@ -979,7 +1022,7 @@ static void faults_fit_in_both_languages(void)
       }
 }
 
-static void past(uint32_t now) { app_state_t a; for (int i = HISTORY_LEN - 1; i >= 0; i--) { sim_state(&a, now - (uint32_t)i * 1000); history_push(ui_history(), &a.car, a.now); } ui_history()->started = false; }
+static void past(uint32_t now) { app_state_t a; for (int i = HISTORY_LEN - 1; i >= 0; i--) { sim_state(&a, now - (uint32_t)i * 1000); history_push(&ui_history()->slow, &a.car, a.now); } ui_history()->slow.started = false; }
 static void pictures(void)
 {
   static const char *PAGE[4] = {"bieg", "zegar", "siatka", "wykres"};
@@ -1112,6 +1155,8 @@ int main(int argc, char **argv)
   RUN(chart_tiles_open_the_list_of_numbers);
   RUN(the_number_keeps_its_size);
   RUN(both_gears_go_on_the_chart);
+  RUN(plus_and_minus_change_the_period);
+  RUN(a_gear_change_is_clear_when_zoomed_in);
   RUN(holding_a_chart_tile_opens_the_panel);
   RUN(the_chart_spans_the_screen);
   RUN(opening_the_page_does_not_scan);

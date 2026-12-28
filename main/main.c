@@ -87,7 +87,7 @@ static void past(void)
   for (uint32_t i = HISTORY_LEN - 1; i > 0; i--)
   {
     sim_state(&a, now - i * HISTORY_STEP_MS);
-    history_push(ui_history(), &a.car, a.now);
+    history_push(&ui_history()->slow, &a.car, a.now);
   }
 }
 #endif

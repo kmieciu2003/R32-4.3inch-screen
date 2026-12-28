@@ -236,9 +236,16 @@ static float gear_char(char ch)
   return ch >= '1' && ch <= '6' ? ch - '0' : ch == 'R' ? -1 : ch == 'N' || ch == 'P' ? 0 : NAN;
 }
 
+static bool open_clutches(char shown) { return shown == 'N' || shown == 'P'; }
+
 float r32_gear(const char *shown, const char *target, float rpm, float speed, int *hold)
 {
   const char s = shown[0] && shown[1] ? shown[1] : 0, t = target[0] && target[1] ? target[1] : 0;
+  if (open_clutches(s))
+  {
+    *hold = 0;  // zadany mówi tu tylko, co jest przygotowane (na postoju R)
+    return 0;
+  }
   if (s >= '1' && s <= '6')
   {
     *hold = s - '0';  // M: FIS pokazuje załączony
@@ -315,7 +322,7 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
   if (group == 20 && n >= 1)
   {
     field_text(&f[0], r->target);
-    const float req = gear_char(r->target[1]);
+    const float req = open_clutches(r->shown[1]) ? 0 : gear_char(r->target[1]);
     if (!isnan(req))
     {
       r->cb(r->ctx, F_GEAR_REQ, req);

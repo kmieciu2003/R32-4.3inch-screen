@@ -34,7 +34,7 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
     "Below min blue, from max orange, from alarm red.") \
   X(NO_LIMITS, "Ten parametr nie ma skali, więc nie ma też progów.", "This value has no scale, so it has no limits.") \
   /* wykres */ \
-  X(AGO_10, "-10 min", "-10 min") X(AGO_5, "-5 min", "-5 min") X(NOW, "teraz", "now") \
+  X(NOW, "teraz", "now") \
   /* błędy */ \
   X(FAULTS, "BŁĘDY", "FAULTS") X(SCAN, "SKANUJ", "SCAN") X(PRESS_SCAN, "dotknij SKANUJ", "press SCAN") \
   X(SUMMARY, "błędy: %d · moduły: %d", "faults: %d · modules: %d") X(N_FAULTS, "błędy: %d", "faults: %d") X(NO_ANSWER, "brak odp.", "no answer") \

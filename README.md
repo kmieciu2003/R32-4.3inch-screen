@@ -11,6 +11,7 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 | ![Bieg](docs/img/bieg-ciemny.png) | ![Zegar](docs/img/zegar-ciemny.png) |
 | ![Siatka, motyw jasny](docs/img/siatka-jasny.png) | ![Błędy](docs/img/bledy-ciemny.png) |
 | ![Wykres](docs/img/wykres-ciemny.png) | ![Ustawienia](docs/img/panel-ciemny.png) |
+| ![Zmiana biegu z bliska](docs/img/wykres-zoom.png) | |
 | ![Lista parametrów w ustawieniach](docs/img/wybor-ciemny.png) | ![Progi parametru](docs/img/parametr-ciemny.png) |
 | ![Kody jednego modułu](docs/img/modul-ciemny.png) | ![Lista parametrów](docs/img/lista-ciemna.png) |
 
@@ -24,7 +25,8 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 - **Ustawienia → Parametry:** lista wszystkich parametrów. Dotknięty można wyłączyć z listy wyboru i ustawić mu próg
   dolny (min, niebieski), górny (max, pomarańczowy) i alarm (czerwony). Progi działają na każdej stronie i na wykresie.
   Wyłączony parametr zostaje w polach, które już go pokazują, i nadal trafia do logu i historii wykresu.
-- **Wykres:** dwie wartości z ostatnich 10 minut, próbka co 1 s. Kafelki są pod wykresem: lewy ma skalę po lewej i progi kreskowane,
+- **Wykres:** dwie wartości z ostatnich 10 minut, próbka co 1 s. Przyciski **−** i **+** między kafelkami zmieniają okres:
+  10, 4, 2, 1 min albo 30 s; trzy najkrótsze mają próbki co 0,2 s. Kafelki są pod wykresem: lewy ma skalę po lewej i progi kreskowane,
   prawy skalę po prawej i progi kropkowane. Przerwa w linii oznacza brak danych. Historia zbiera się na każdej stronie,
   a po wyłączeniu zasilania zaczyna się od nowa.
 - **Błędy:** SKANUJ odczytuje 18 modułów. KASUJ działa po przytrzymaniu przez 2 s i dotyczy jednego modułu.

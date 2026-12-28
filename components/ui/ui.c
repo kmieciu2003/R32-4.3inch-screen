@@ -221,7 +221,7 @@ void ui_tick(void)
     return;
   }
   app_read(&s_app);
-  const bool new_sample = history_tick(&s_history, &s_app.car, s_app.now);
+  const int added = history_tick(&s_history, &s_app.car, s_app.now);
   switch (s_view)
   {
   case V_PAGE:
@@ -231,7 +231,7 @@ void ui_tick(void)
     }
     else if (s_page == PAGE_CHART)
     {
-      chart_update(&s_app, new_sample);
+      chart_update(&s_app, added);
     }
     else
     {

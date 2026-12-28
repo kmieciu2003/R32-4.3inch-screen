@@ -170,6 +170,23 @@ static void a_temperature_below_the_sensor_range_is_no_data(void)
   CHECK(val(F_OIL, -30));  // mróz to nadal pomiar
 }
 
+// W P i N skrzynia zgłasza wsteczny jako zadany, choć nic nie jest załączone (w aucie 2026-12-28).
+static void neutral_and_park_have_no_gear(void)
+{
+  static const char L[] = "NP";
+  for (int i = 0; i < 2; i++)
+  {
+    reset(BIT(F_GEAR) | BIT(F_GEAR_REQ), false);
+    s_kmh = 0;
+    s_target = 'R'; s_fis = s_lever[1] = L[i];
+    run(3000);
+    CHECK(val(F_GEAR, 0) && val(F_GEAR_REQ, 0));
+    s_fis = s_lever[1] = 'R';
+    run(500);
+    CHECK(val(F_GEAR, -1) && val(F_GEAR_REQ, -1));
+  }
+}
+
 static void lever_tt_is_m(void)
 {
   reset(BIT(F_LEVER) | BIT(F_GEAR), false);
@@ -288,6 +305,8 @@ static void the_gear_is_the_one_engaged(void)
   CHECK(r32_gear(" D", " 2", 0, 0, &hold) == 2);       // postój: bieg zadany
   CHECK(r32_gear(" R", " R", 0, 0, &hold) == -1);
   CHECK(r32_gear(" P", " N", 0, 0, &hold) == 0);
+  CHECK(r32_gear(" N", " R", 0, 0, &hold) == 0 && r32_gear(" P", " R", 0, 0, &hold) == 0);  // R tylko przygotowany
+  CHECK(r32_gear(" N", " 4", 3010, 70, &hold) == 0);  // toczy się na luzie
   CHECK(isnan(r32_gear("", "", 0, 0, &hold)));
 }
 
@@ -348,6 +367,7 @@ int main(void)
   RUN(the_gear_stays_quick_next_to_the_temperature);
   RUN(the_requested_gear_comes_before_the_engaged_one);
   RUN(a_temperature_below_the_sensor_range_is_no_data);
+  RUN(neutral_and_park_have_no_gear);
   RUN(lever_tt_is_m);
   RUN(refused_channel_is_retried);
   RUN(a_silent_cluster_does_not_stop_the_engine);
