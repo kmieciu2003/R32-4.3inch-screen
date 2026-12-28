@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+static void sim_faults(scan_result_t *r, uint32_t now);
+
 void sim_state(app_state_t *out, uint32_t now)
 {
   static const float KMH_PER_1000[7] = {0, 7.7f, 12.7f, 18.5f, 23.3f, 31.3f, 39.2f};  // przełożenia z r32.c
@@ -32,5 +34,93 @@ void sim_state(app_state_t *out, uint32_t now)
   for (int f = 0; f < F_COUNT; f++)
   {
     car_set(&out->car, f, v[f], now);
+  }
+  sim_faults(&out->scan, now);
+}
+
+// ---------------------------------------------------------------- błędy
+#define STEP_MS 300
+
+static struct { bool run, clearing; int module; uint32_t from; } s_job;
+static bool s_scanned, s_cleared[SCAN_MODULES], s_refused[SCAN_MODULES];
+
+static void fill(scan_module_t *m, int i)
+{
+  static const struct { uint8_t addr, n; dtc_t code[3]; } FAULTS[] = {
+      {0x01, 3, {{0x0491, 0x62, true}, {0x0492, 0x62, true}, {0x1114, 0x23, true}}},
+      {0x03, 1, {{2214, 0x23, false}}},
+      {0x20, 2, {{1495, 0x62, false}, {1499, 0x62, false}}},  // ukrywane
+      {0x21, 2, {{1134, 0x62, false}, {1135, 0x23, false}}},
+      {0x2C, 2, {{1274, 0x62, false}, {229, 0x23, false}}},
+  };
+  m->state = SCAN_ADDR[i] == 0x05 || SCAN_ADDR[i] == 0x14 ? SCAN_SILENT : SCAN_OK;
+  m->clear_failed = s_refused[i];
+  for (unsigned k = 0; k < sizeof(FAULTS) / sizeof(FAULTS[0]); k++)
+  {
+    if (FAULTS[k].addr == SCAN_ADDR[i] && !s_cleared[i])
+    {
+      m->n = FAULTS[k].n;
+      memcpy(m->code, FAULTS[k].code, sizeof(FAULTS[k].code));
+    }
+  }
+}
+
+bool sim_scan(uint32_t now)
+{
+  if (s_job.run)
+  {
+    return false;
+  }
+  s_job.run = true;
+  s_job.clearing = false;
+  s_job.from = now;
+  s_scanned = true;
+  memset(s_refused, 0, sizeof(s_refused));
+  return true;
+}
+
+bool sim_clear(int module, uint32_t now)
+{
+  if (s_job.run)
+  {
+    return false;
+  }
+  s_job.run = s_job.clearing = true;
+  s_job.module = module;
+  s_job.from = now;
+  return true;
+}
+
+static void sim_faults(scan_result_t *r, uint32_t now)
+{
+  int done = SCAN_MODULES;
+  if (s_job.run)
+  {
+    const int step = (int)((now - s_job.from) / STEP_MS);
+    if (s_job.clearing && step >= 4)
+    {
+      s_job.run = false;
+      s_refused[s_job.module] = SCAN_ADDR[s_job.module] == 0x21;
+      s_cleared[s_job.module] = !s_refused[s_job.module];
+    }
+    else if (!s_job.clearing)
+    {
+      s_job.run = step < SCAN_MODULES;
+      done = step;
+    }
+    r->busy = s_job.run;
+    r->clearing = s_job.run && s_job.clearing;
+    r->current = s_job.clearing ? s_job.module : step < SCAN_MODULES ? step : 0;
+  }
+  for (int i = 0; i < SCAN_MODULES && s_scanned; i++)
+  {
+    if (i < done && !(r->clearing && i == s_job.module))
+    {
+      fill(&r->m[i], i);
+    }
+    else
+    {
+      r->m[i].state = SCAN_WAIT;
+    }
   }
 }

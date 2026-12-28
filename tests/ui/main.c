@@ -1,5 +1,6 @@
 #include "app.h"
 #include "check.h"
+#include "dtc_text.h"
 #include "lvgl.h"
 #include "pages.h"
 #include "settings.h"
@@ -17,8 +18,9 @@ static uint32_t s_want;
 void app_read(app_state_t *out) { *out = s_app; }
 void app_want(uint32_t fields) { s_want = fields; }
 const char *app_version(void) { return "0.1.0"; }
-bool app_scan(void) { return true; }
-bool app_clear(int module) { (void)module; return true; }
+static int s_scans, s_clears, s_cleared;
+bool app_scan(void) { s_scans++; return true; }
+bool app_clear(int module) { s_clears++; s_cleared = module; return true; }
 
 // ---------------------------------------------------------------- ekran i palec
 #define W 800
@@ -452,6 +454,212 @@ static void overlays_fit_in_both_languages(void)
     }
 }
 
+// ---------------------------------------------------------------- błędy
+static int module_index(uint8_t addr) { for (int i = 0; i < SCAN_MODULES; i++) if (SCAN_ADDR[i] == addr) return i; return -1; }
+static void codes(uint8_t addr, int n, const dtc_t *c)
+{
+  scan_module_t *m = &s_app.scan.m[module_index(addr)];
+  m->state = SCAN_OK;
+  m->n = n;
+  memcpy(m->code, c, sizeof(*c) * n);
+}
+static void open_faults(void)
+{
+  fresh();
+  s_scans = s_clears = 0;
+  s_cleared = -1;
+  for (int i = 0; i < SCAN_MODULES; i++) s_app.scan.m[i].state = SCAN_OK;
+  codes(0x01, 3, (dtc_t[]){{0x0491, 0x62, true}, {0x0492, 0x62, true}, {0x1114, 0x23, true}});
+  codes(0x03, 1, (dtc_t[]){{2214, 0x23, false}});
+  swipe(300);
+  CHECK(ui_page() == 3);
+}
+static void swipe_nothing(int x, int y, uint32_t ms) { s_at = (lv_point_t){x, y}; s_down = true; run(ms); }
+#define CLEAR_X 620
+#define CLEAR_Y 46
+
+static void opening_the_page_does_not_scan(void)
+{
+  open_faults();
+  run(5000);
+  CHECK(s_scans == 0 && s_clears == 0 && s_want == 0);
+  tap("SKANUJ");
+  CHECK(s_scans == 1);
+}
+
+static void clear_needs_two_full_seconds(void)
+{
+  open_faults();
+  tap("ABS");
+  CHECK(see("02214") && see("KASUJ: trzymaj 2 s"));
+  press(CLEAR_X, CLEAR_Y, 1900);
+  CHECK(s_clears == 0);
+  press(CLEAR_X, CLEAR_Y, 60);  // przerwane przytrzymanie zaczyna się od nowa
+  CHECK(s_clears == 0);
+  press(CLEAR_X, CLEAR_Y, 2100);
+  CHECK(s_clears == 1 && s_cleared == 2);
+}
+
+static void sliding_off_cancels_the_clear(void)
+{
+  open_faults();
+  tap("silnik");
+  swipe_nothing(CLEAR_X, CLEAR_Y, 1500);
+  s_at.y = 200;
+  run(1500);
+  s_at.y = CLEAR_Y;
+  run(700);
+  s_down = false;
+  run(100);
+  CHECK(s_clears == 0 && see("16875"));
+}
+
+static void holding_clear_4_s_does_not_open_the_panel(void)
+{
+  open_faults();
+  tap("silnik");
+  press(CLEAR_X, CLEAR_Y, 4000);
+  CHECK(s_clears == 1 && s_cleared == 0 && !see(PANEL));
+  drag(CLEAR_X, 480, CLEAR_Y);  // ruch po przycisku nie zmienia strony
+  s_down = false;
+  run(100);
+  CHECK(ui_page() == 3 && see("16875"));
+}
+
+static void buttons_are_dead_while_busy(void)
+{
+  open_faults();
+  tap("silnik");
+  s_app.scan.busy = true;
+  s_app.scan.current = 4;
+  run(100);
+  press(CLEAR_X, CLEAR_Y, 2500);
+  CHECK(s_clears == 0);
+  tap("←");
+  CHECK(see("5/18"));
+  tap("5/18");
+  CHECK(s_scans == 0);
+  s_app.scan.clearing = true;
+  run(100);
+  CHECK(see("kasowanie…") && !see("5/18"));
+}
+
+static void failed_clear_is_shown(void)
+{
+  open_faults();
+  s_app.scan.m[2].clear_failed = true;
+  tap("ABS");
+  CHECK(see("NIE SKASOWANO") && see("02214"));
+  s_app.scan.m[2].n = 0;
+  run(100);
+  CHECK(see("NIE SKASOWANO"));
+  tap("←");
+  s_app.scan.m[2].n = 0;
+  run(100);
+  lv_obj_t *l = find(lv_screen_active(), "ABS");
+  CHECK(!find(lv_obj_get_parent(l), "OK") && find(lv_obj_get_parent(l), "błąd"));
+}
+
+static void twelve_codes_scroll(void)
+{
+  open_faults();
+  dtc_t many[12];
+  for (int i = 0; i < 12; i++) many[i] = (dtc_t){(uint16_t)(1000 + i), 0x62, false};
+  many[0] = (dtc_t){16875, 0x62, false};
+  codes(0x07, 12, many);
+  tap("zegary");
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t *l = find(lv_screen_active(), dtc_description(LANG_PL, "16875"));
+  CHECK(l != NULL);
+  if (!l) return;
+  lv_area_t a, card;
+  lv_obj_get_coords(l, &a);
+  lv_obj_get_coords(lv_obj_get_parent(l), &card);
+  CHECK(inside(&a, &card));
+  lv_obj_t *last = find(lv_screen_active(), "01011");
+  CHECK(last != NULL);
+  lv_area_t before, after;
+  lv_obj_get_coords(last, &before);
+  CHECK(before.y1 > H);
+  for (int k = 0; k < 6; k++)
+  {
+    s_at = (lv_point_t){400, 440};
+    s_down = true;
+    run(40);
+    for (int i = 0; i < 10; i++) { s_at.y -= 30; run(20); }
+    s_down = false;
+    run(800);
+  }
+  lv_obj_get_coords(last, &after);
+  CHECK(after.y2 < H && after.y1 > 90 && ui_page() == 3);
+  save("bledy-12-kodow");
+}
+
+static void ignored_codes_are_not_counted(void)
+{
+  open_faults();
+  codes(0x20, 2, (dtc_t[]){{1495, 0x62, false}, {1499, 0x62, false}});
+  run(100);
+  CHECK(see("błędy: 4 · moduły: 2"));
+  CHECK(find(lv_obj_get_parent(find(lv_screen_active(), "Bordnetz")), "OK") != NULL);
+  tap("Bordnetz");
+  CHECK(!see("01495") && see("błędy: 0 · 0x20 · ukryte: 2") && see("brak zapisanych błędów"));
+}
+
+static void skipped_abs_shows_its_wrapped_reason(void)
+{
+  open_faults();
+  s_app.scan.m[2] = (scan_module_t){.state = SCAN_SKIPPED};
+  run(100);
+  CHECK(see("pominięty"));
+  tap("ABS");
+  lv_obj_t *l = find(lv_screen_active(), tr(LANG_PL, T_ABS_REASON));
+  CHECK(l != NULL && !see("KASUJ: trzymaj 2 s"));
+  if (!l) return;
+  lv_area_t a, card;
+  lv_obj_get_coords(l, &a);
+  lv_obj_get_coords(lv_obj_get_parent(l), &card);
+  CHECK(lv_area_get_height(&a) > inter_20.line_height && inside(&a, &card));  // zawinięty, w karcie
+}
+
+static void colour_tells_active_from_stored(void)
+{
+  open_faults();
+  lv_obj_t *engine = lv_obj_get_parent(find(lv_screen_active(), "silnik")), *abs = lv_obj_get_parent(find(lv_screen_active(), "ABS"));
+  CHECK(lv_color_eq(lv_obj_get_style_border_color(engine, 0), theme(TH_CRIT)));
+  CHECK(lv_color_eq(lv_obj_get_style_border_color(abs, 0), theme(TH_WARN)));
+}
+
+static void leaving_the_page_closes_the_module(void)
+{
+  open_faults();
+  tap("silnik");
+  swipe(-300);
+  CHECK(ui_page() == 0);
+  swipe(300);
+  CHECK(see("SKANUJ") && !see("16875"));
+}
+
+static void faults_fit_in_both_languages(void)
+{
+  s_what = "błędy";
+  for (int lang = 0; lang < LANG_COUNT; lang++)
+    for (int st = SCAN_NONE; st <= SCAN_SKIPPED; st++)
+      for (int busy = 0; busy < 3; busy++)
+      {
+        open_faults();
+        s_set.lang = (uint8_t)lang;
+        open_panel();
+        tap(tr(lang, T_CLOSE));
+        for (int i = 0; i < SCAN_MODULES; i++) s_app.scan.m[i] = (scan_module_t){.state = st};
+        s_app.scan.busy = busy > 0;
+        s_app.scan.clearing = busy > 1;
+        s_app.scan.current = 17;
+        run(100);
+        check_labels(lv_screen_active());
+      }
+}
+
 static void pictures(void)
 {
   static const char *PAGE[3] = {"bieg", "zegar", "siatka"};
@@ -480,6 +688,20 @@ static void pictures(void)
     tap("ZAMKNIJ");
     press(133, 179, 60);
     save(light ? "lista-jasna" : "lista-ciemna");
+  }
+  for (int light = 0; light < 2; light++)
+  {
+    fresh();
+    s_set.light = (uint8_t)light;
+    sim_scan(1000);
+    sim_state(&s_app, 60000);
+    swipe(300);
+    save(light ? "bledy-jasny" : "bledy-ciemny");
+    tap("silnik");
+    swipe_nothing(CLEAR_X, CLEAR_Y, 1000);
+    save(light ? "modul-jasny" : "modul-ciemny");
+    s_down = false;
+    run(100);
   }
   theme_set(false, 100);
 }
@@ -522,6 +744,18 @@ int main(int argc, char **argv)
   RUN(brightness_is_never_below_20);
   RUN(default_layout_restores_slots_only);
   RUN(overlays_fit_in_both_languages);
+  RUN(opening_the_page_does_not_scan);
+  RUN(clear_needs_two_full_seconds);
+  RUN(sliding_off_cancels_the_clear);
+  RUN(holding_clear_4_s_does_not_open_the_panel);
+  RUN(buttons_are_dead_while_busy);
+  RUN(failed_clear_is_shown);
+  RUN(twelve_codes_scroll);
+  RUN(ignored_codes_are_not_counted);
+  RUN(skipped_abs_shows_its_wrapped_reason);
+  RUN(colour_tells_active_from_stored);
+  RUN(leaving_the_page_closes_the_module);
+  RUN(faults_fit_in_both_languages);
   RUN(pictures);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

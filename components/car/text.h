@@ -23,7 +23,7 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
   X(CARD_ERROR, "błąd karty", "card error") X(VERSION, "wersja", "version") X(SIM, "SYM", "SIM") \
   /* błędy */ \
   X(FAULTS, "BŁĘDY", "FAULTS") X(SCAN, "SKANUJ", "SCAN") X(PRESS_SCAN, "dotknij SKANUJ", "press SCAN") \
-  X(SUMMARY, "błędy: %d · moduły: %d", "faults: %d · modules: %d") X(NO_ANSWER, "brak odp.", "no answer") \
+  X(SUMMARY, "błędy: %d · moduły: %d", "faults: %d · modules: %d") X(N_FAULTS, "błędy: %d", "faults: %d") X(NO_ANSWER, "brak odp.", "no answer") \
   X(SKIPPED, "pominięty", "skipped") X(FAILED, "błąd", "error") X(HOLD_CLEAR, "KASUJ: trzymaj 2 s", "CLEAR: hold 2 s") \
   X(CLEARING, "kasowanie…", "clearing…") X(CLEAR_FAILED, "NIE SKASOWANO", "NOT CLEARED") \
   X(ACTIVE, "aktywny", "active") X(STORED, "w pamięci", "stored") X(NO_DESCRIPTION, "brak opisu", "no description") \

@@ -40,12 +40,6 @@ void pages_create(lv_obj_t *parent, int page, const settings_t *s, void (*on_tap
     widget_create(&s_widgets[i], p->kind, parent, &at, i, on_tap);
     widget_set(&s_widgets[i], params[i], s_lang);
   }
-  if (page == PAGE_FAULTS)
-  {
-    lv_obj_t *l = label_create(parent, &inter_24, theme(TH_SECONDARY));
-    lv_label_set_text(l, tr(s_lang, T_FAULTS));
-    lv_obj_set_pos(l, 16, 16);
-  }
 }
 
 void pages_update(const app_state_t *a)

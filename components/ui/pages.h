@@ -3,7 +3,7 @@
 #include "lvgl.h"
 #include "settings.h"
 
-// Strony 0..2: Bieg, Zegar, Siatka; 3: Błędy. Istnieje jedna naraz.
+// Strony 0..2: Bieg, Zegar, Siatka; istnieje jedna naraz. Strona 3, Błędy, jest w faults.h.
 #define PAGES 4
 #define PAGE_FAULTS 3
 

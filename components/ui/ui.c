@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "app.h"
+#include "faults.h"
 #include "pages.h"
 #include "panel.h"
 #include "picker.h"
@@ -17,6 +18,7 @@ static settings_t *s_set;
 static void (*s_changed)(const settings_t *);
 static int s_page;
 static view_t s_view;
+static int s_module = -1;  // moduł otwarty na stronie Błędy
 static int s_slot;       // pole, dla którego otwarto listę
 static bool s_restored;  // właśnie przywrócono układ
 static bool s_rebuild;
@@ -55,6 +57,12 @@ static void on_setting(bool restored)
   show(V_PANEL);
 }
 
+static void on_module(int module)
+{
+  s_module = module;
+  show(V_PAGE);
+}
+
 static void on_closed(void) { show(V_PAGE); }
 
 static void build(void)
@@ -71,7 +79,12 @@ static void build(void)
   s_root = box_create(scr, 0, 0, lv_pct(100), lv_pct(100));
   lv_obj_set_event_bubble(s_root, true);  // przytrzymanie pola ma dojść do on_hold
   uint32_t want = ALL_FIELDS;
-  if (s_view == V_PAGE)
+  if (s_view == V_PAGE && s_page == PAGE_FAULTS)
+  {
+    faults_create(s_root, s_module, s_set->lang, on_module);
+    want = 0;
+  }
+  else if (s_view == V_PAGE)
   {
     pages_create(s_root, s_page, s_set, on_tap);
     want = pages_fields();
@@ -111,6 +124,7 @@ static void on_gesture(lv_event_t *e)
     return;
   }
   lv_indev_wait_release(finger);  // machnięcie to nie dotknięcie
+  s_module = -1;
   s_page = (s_page + (dir == LV_DIR_LEFT ? 1 : PAGES - 1)) % PAGES;
   if (s_page != PAGE_FAULTS)
   {
@@ -137,6 +151,7 @@ void ui_create(settings_t *s, void (*changed)(const settings_t *))
   s_page = s->page;
   s_root = NULL;
   s_view = V_PAGE;
+  s_module = -1;
   for (lv_indev_t *i = lv_indev_get_next(NULL); i != NULL; i = lv_indev_get_next(i))
   {
     lv_indev_set_long_press_time(i, HOLD_MS);
@@ -165,7 +180,16 @@ void ui_tick(void)
   app_read(&s_app);
   switch (s_view)
   {
-  case V_PAGE: pages_update(&s_app); break;
+  case V_PAGE:
+    if (s_page == PAGE_FAULTS)
+    {
+      faults_update(&s_app);
+    }
+    else
+    {
+      pages_update(&s_app);
+    }
+    break;
   case V_PICKER: picker_update(&s_app); break;
   case V_PANEL: panel_update(&s_app); break;
   }
