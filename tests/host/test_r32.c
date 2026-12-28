@@ -203,6 +203,38 @@ static void the_gear_is_the_one_engaged(void)
   CHECK(isnan(r32_gear("", "", 0, 0, &hold)));
 }
 
+static void an_old_speed_gives_no_gear(void)
+{
+  reset(ALL, false);
+  s_kmh = 20;
+  run(3000);
+  CHECK(s_val[F_GEAR].n > 0);
+  sim(0x01)->silent = true;
+  run(1500);
+  s_target = '6';
+  const int n = s_val[F_GEAR].n;
+  run(5000);
+  CHECK(s_val[F_GEAR].n == n && val(F_LEVER, LEVER_D));  // D bez numeru, dźwignia dalej świeża
+  s_fis = '4';
+  run(1000);
+  CHECK(s_val[F_GEAR].n > n && val(F_GEAR, 4));  // M: numer podaje sama skrzynia
+}
+
+static void a_dead_link_starts_every_channel_again(void)
+{
+  reset(ALL, false);
+  run(1500);
+  s_log_n = 0;
+  r32_link_down(&s_r, s_now);
+  CHECK(!r32_up(&s_r, R32_ENGINE) && r32_aux_closed(&s_r));
+  for (int i = 0; i < SIMS; i++) s_sim[i].open = false;
+  run(1900);
+  CHECK(s_log_n == 0);  // żadnej starej ramki, nawet A8
+  const int rpm = s_val[F_RPM].n;
+  run(1500);
+  CHECK(s_val[F_RPM].n > rpm && r32_up(&s_r, R32_DSG));
+}
+
 static void nothing_but_session_and_groups_is_sent(void)
 {
   reset(ALL, true);
@@ -232,6 +264,8 @@ int main(void)
   RUN(engine_ask_fails_when_the_engine_is_gone);
   RUN(paused_aux_channels_close_and_come_back);
   RUN(the_gear_is_the_one_engaged);
+  RUN(an_old_speed_gives_no_gear);
+  RUN(a_dead_link_starts_every_channel_again);
   RUN(nothing_but_session_and_groups_is_sent);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

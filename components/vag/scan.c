@@ -7,7 +7,7 @@
 #define OUR_RX 0x304
 #define PAUSE_MAX_MS 3000
 #define REOPEN_MS 1000
-#define CLOSE_MAX_MS 500
+#define CLOSE_MAX_MS 1500  // moduł może odpowiedzieć na otwarcie do 1 s później
 #define BUSY_WAIT_MS 300
 #define BUSY_MAX 10
 #define STANDING_KMH 2.0f
@@ -293,7 +293,7 @@ static void step(scan_t *s, uint32_t now)
     }
     return;
   case PH_CLOSE:
-    if (s->tp.txq_n > 0 && !waited(s, now, CLOSE_MAX_MS))
+    if (tp20_closing(&s->tp) && !waited(s, now, CLOSE_MAX_MS))
     {
       return;
     }
@@ -326,4 +326,17 @@ bool scan_poll(scan_t *s, uint32_t now, tp20_frame_t *out)
   }
   step(s, now);
   return tp20_poll(&s->tp, now, out);
+}
+
+void scan_link_down(scan_t *s)
+{
+  if (s->phase == PH_IDLE || s->phase == PH_PAUSE || addr(s) == ENGINE)
+  {
+    return;  // silnik: zapytanie kończy r32_link_down
+  }
+  tp20_init(&s->tp, addr(s), OUR_RX);
+  if (s->phase != PH_CLOSE && s->phase != PH_BEGIN)
+  {
+    finish(s, SCAN_ERROR);
+  }
 }

@@ -127,6 +127,35 @@ static void abs_is_dropped_when_the_speed_is_lost(void)
   CHECK(!sim(0x03)->open && result(0x03)->state == SCAN_SKIPPED);
 }
 
+static void abs_answering_after_the_car_starts_is_closed(void)
+{
+  reset(0);
+  CHECK(scan_start(&s_s));
+  while (setups(0x03, NULL, 9) == 0 && s_now < 60000) feed(1, false);
+  s_kmh = 5;
+  s_r.speed = 5;  // auto rusza między otwarciem a odpowiedzią ABS
+  feed(20, false);
+  CHECK(sim(0x03)->opened == 1 && !sim(0x03)->open && result(0x03)->state == SCAN_SKIPPED);
+  feed(60000, true);
+  CHECK(!asked_service(0x03, 0x10) && result(0x14)->state == SCAN_OK && setups(0x03, NULL, 9) == 1);
+}
+
+static void a_dead_link_never_reports_a_clear(void)
+{
+  reset(0);
+  put(0x07, 1314, 0x23);
+  scan_all();
+  CHECK(scan_clear(&s_s, index_of(0x07)));
+  while (s_s.phase != PH_TALK && s_now < 60000) feed(1, false);  // kanał skanu otwarty, sesja w drodze
+  s_log_n = 0;
+  scan_link_down(&s_s);
+  r32_link_down(&s_r, s_now);
+  feed(1, false);
+  CHECK(!asked_service(0x07, 0x14));
+  feed(5000, true);
+  CHECK(!scan_result(&s_s)->busy && result(0x07)->clear_failed && result(0x07)->n == 1);
+}
+
 static void clearing_abs_has_the_same_guard(void)
 {
   reset(30);
@@ -223,6 +252,8 @@ int main(void)
   RUN(abs_is_skipped_without_speed);
   RUN(abs_is_dropped_when_the_car_starts);
   RUN(abs_is_dropped_when_the_speed_is_lost);
+  RUN(abs_answering_after_the_car_starts_is_closed);
+  RUN(a_dead_link_never_reports_a_clear);
   RUN(clearing_abs_has_the_same_guard);
   RUN(clear_reads_the_memory_again);
   RUN(refused_clear_is_reported);

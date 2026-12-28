@@ -71,7 +71,7 @@ void tp20_open(tp20_t *c, uint32_t now)
   c->rx_id = c->tx_id = 0;
   c->t3 = 0;
   c->seq_tx = 0;
-  c->resend = c->ka_pending = false;
+  c->resend = c->ka_pending = c->cancel = false;
   c->deadline = now + SETUP_TIMEOUT_MS;
   const uint8_t d[7] = {c->module, 0xC0, 0x00, 0x10, (uint8_t)(c->our_rx & 0xFF), (uint8_t)(c->our_rx >> 8), 0x01};
   push(c, TP20_SETUP_ID, d, sizeof(d));
@@ -84,8 +84,18 @@ void tp20_close(tp20_t *c)
     c->txq_n = 0;
     push1(c, 0xA8);
   }
+  else if (c->state == TP20_OPENING)
+  {
+    c->cancel = c->txq_n == 0;  // the setup is out: the module may open the channel yet
+    c->txq_n = 0;
+  }
   c->state = TP20_CLOSED;
   c->resend = c->ka_pending = false;
+}
+
+bool tp20_closing(const tp20_t *c)
+{
+  return c->cancel || ((c->state == TP20_CLOSED || c->state == TP20_FAILED) && c->txq_n > 0);
 }
 
 bool tp20_request(tp20_t *c, const uint8_t *payload, uint8_t n, uint32_t now)
@@ -240,6 +250,16 @@ void tp20_rx(tp20_t *c, const tp20_frame_t *f, uint32_t now)
   {
     return;
   }
+  if (c->cancel && f->id == (uint32_t)(TP20_SETUP_ID + c->module))
+  {
+    c->cancel = false;
+    if (f->len >= 6 && f->d[1] == 0xD0)
+    {
+      c->tx_id = (uint16_t)(f->d[4] | ((f->d[5] & 0x07) << 8));
+      push1(c, 0xA8);
+    }
+    return;
+  }
   if (c->state == TP20_OPENING)
   {
     if (f->id != (uint32_t)(TP20_SETUP_ID + c->module))
@@ -282,6 +302,10 @@ void tp20_rx(tp20_t *c, const tp20_frame_t *f, uint32_t now)
 
 bool tp20_poll(tp20_t *c, uint32_t now, tp20_frame_t *out)
 {
+  if (c->cancel && after(now, c->deadline))
+  {
+    c->cancel = false;
+  }
   switch (c->state)
   {
   case TP20_OPENING:

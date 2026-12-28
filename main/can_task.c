@@ -2,9 +2,10 @@
 // CAN gniazda OBD: ramki w obie strony i czas dla r32 oraz scan. Do auta idzie tylko to, co one oddadzą.
 #include "app_main.h"
 #include "board.h"
+#include "txq.h"
 
-#include <esp_attr.h>
 #include <esp_log.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <esp_twai.h>
 #include <esp_twai_onchip.h>
@@ -19,11 +20,12 @@
 #define PRIORITY 10  // wyżej niż ekran (4)
 #define CORE 0
 #define RX_QUEUE 64
-#define TX_POOL 8
 #define BUS_OFF_WAIT_MS 1000
 #define STATUS_MS 50
 #define STATS_MS 5000
 #define TRACE 48
+#define DUMP_LINE_MS 20    // jedna linia mieści się w buforze UART i nie wstrzymuje odbioru
+#define DUMP_AGAIN_MS 60000
 #define WAKE_ID 0xFFFFFFFFu  // znacznik w kolejce: pora na ramkę wstrzymaną przez T3
 
 static const char *TAG = "can";
@@ -32,17 +34,16 @@ static QueueHandle_t s_rx;
 static esp_timer_handle_t s_wake;
 static r32_t s_r32;
 static scan_t s_scan;
-static atomic_uint s_lost, s_unsent;
+static atomic_uint s_lost;
+static uint32_t s_breaks;  // ile razy łącze przestało nadawać
 static atomic_bool s_bus_off;
 
-// twai_node_transmit nie musi skopiować ramki: pamięć ma być ważna do końca nadawania.
-static struct {
-  twai_frame_t frame;
-  uint8_t data[8];
-  atomic_bool busy;
-  uint32_t at;
-} s_tx[TX_POOL];
-#define TX_LOST_MS 3000  // ramka przerwana przez bus-off może nie dostać on_tx
+// Sterownik trzyma wskaźnik do ramki, więc pamięć jest statyczna; ramka jest jedna (txq.h).
+static txq_t s_q;
+static twai_frame_t s_frame;
+static uint8_t s_data[8];
+enum { TX_NOTHING, TX_SENT, TX_FAILED };
+static atomic_int s_tx_result;
 
 // ---------------------------------------------------------------- przerwania
 static bool on_rx(twai_node_handle_t node, const twai_rx_done_event_data_t *e, void *ctx)
@@ -69,18 +70,11 @@ static bool on_tx(twai_node_handle_t node, const twai_tx_done_event_data_t *e, v
 {
   (void)node;
   (void)ctx;
-  for (int i = 0; i < TX_POOL; i++)
-  {
-    if (e->done_tx_frame == &s_tx[i].frame)
-    {
-      s_tx[i].busy = false;
-    }
-  }
-  if (!e->is_tx_success)
-  {
-    s_unsent++;
-  }
-  return false;
+  s_tx_result = e->is_tx_success ? TX_SENT : TX_FAILED;
+  const tp20_frame_t mark = {.id = WAKE_ID};
+  BaseType_t woken = pdFALSE;
+  xQueueSendFromISR(s_rx, &mark, &woken);
+  return woken == pdTRUE;
 }
 
 static bool on_state(twai_node_handle_t node, const twai_state_change_event_data_t *e, void *ctx)
@@ -106,49 +100,110 @@ static void trace(bool tx, const tp20_frame_t *f, uint32_t now)
   s_trace_pos = (s_trace_pos + 1) % TRACE;
 }
 
-static void trace_dump(void)
+// Zrzut po zerwaniu kanału: kopia śladu, potem po jednej linii.
+static struct { uint32_t t; bool tx; tp20_frame_t f; } s_dump[TRACE];
+static int s_dump_left;
+
+static void dump_start(void)
 {
   for (int k = 0; k < TRACE; k++)
   {
     const int i = (s_trace_pos + k) % TRACE;
-    const tp20_frame_t *f = &s_trace[i].f;
-    char hex[3 * 8 + 1] = "";
-    for (int b = 0; b < f->len; b++)
-    {
-      snprintf(hex + 3 * b, 4, "%02x ", f->d[b]);
-    }
-    if (f->len > 0)
-    {
-      ESP_LOGI(TAG, "%lu %s %03lx %s", (unsigned long)s_trace[i].t, s_trace[i].tx ? "->" : "<-", (unsigned long)f->id, hex);
-    }
+    s_dump[k].t = s_trace[i].t;
+    s_dump[k].tx = s_trace[i].tx;
+    s_dump[k].f = s_trace[i].f;
   }
   memset(s_trace, 0, sizeof(s_trace));
+  s_dump_left = TRACE;
+}
+
+static void dump_line(uint32_t now)
+{
+  static uint32_t at;
+  while (s_dump_left > 0 && s_dump[TRACE - s_dump_left].f.len == 0)
+  {
+    s_dump_left--;
+  }
+  if (s_dump_left == 0 || now - at < DUMP_LINE_MS)
+  {
+    return;
+  }
+  at = now;
+  const int i = TRACE - s_dump_left--;
+  const tp20_frame_t *f = &s_dump[i].f;
+  char hex[3 * 8 + 1] = "";
+  for (int b = 0; b < f->len; b++)
+  {
+    snprintf(hex + 3 * b, 4, "%02x ", f->d[b]);
+  }
+  ESP_LOGI(TAG, "%lu %s %03lx %s", (unsigned long)s_dump[i].t, s_dump[i].tx ? "->" : "<-", (unsigned long)f->id, hex);
+}
+
+// ---------------------------------------------------------------- łącze
+static bool node_start(void)
+{
+  const twai_onchip_node_config_t cfg = {
+      .io_cfg = {.tx = BOARD_CAN_TX, .rx = BOARD_CAN_RX, .quanta_clk_out = GPIO_NUM_NC, .bus_off_indicator = GPIO_NUM_NC},
+      .bit_timing = {.bitrate = 500000},
+      .fail_retry_cnt = 0,  // ponawia txq
+      .tx_queue_depth = 1,
+  };
+  const twai_event_callbacks_t cbs = {.on_rx_done = on_rx, .on_tx_done = on_tx, .on_state_change = on_state};
+  s_bus_off = false;
+  s_tx_result = TX_NOTHING;
+  if (twai_new_node_onchip(&cfg, &s_node) != ESP_OK)
+  {
+    s_node = NULL;
+    return false;
+  }
+  if (twai_node_register_event_callbacks(s_node, &cbs, NULL) != ESP_OK || twai_node_enable(s_node) != ESP_OK)
+  {
+    twai_node_delete(s_node);
+    s_node = NULL;
+    return false;
+  }
+  return true;
+}
+
+// Usunięcie sterownika to jedyny sposób, by niewysłana ramka na pewno nie poszła później.
+static void link_down(uint32_t now)
+{
+  if (!s_bus_off)
+  {
+    twai_node_disable(s_node);
+  }
+  if (twai_node_delete(s_node) != ESP_OK)
+  {
+    ESP_LOGE(TAG, "nie da się zamknąć CAN, restart");
+    esp_restart();
+  }
+  s_node = NULL;
+  s_breaks++;
+  txq_clear(&s_q);
+  scan_link_down(&s_scan);
+  r32_link_down(&s_r32, now);
+}
+
+static void send(uint32_t now)
+{
+  const int result = atomic_exchange(&s_tx_result, TX_NOTHING);
+  if (result != TX_NOTHING)
+  {
+    txq_done(&s_q, result == TX_SENT, now);
+  }
+  tp20_frame_t f;
+  if (txq_next(&s_q, now, &f))
+  {
+    memcpy(s_data, f.d, f.len);
+    s_frame = (twai_frame_t){.header = {.id = f.id, .dlc = f.len}, .buffer = s_data, .buffer_len = f.len};
+    if (twai_node_transmit(s_node, &s_frame, 0) != ESP_OK)
+    {
+      txq_done(&s_q, false, now);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- zadanie
-static void send(const tp20_frame_t *f, uint32_t now)
-{
-  trace(true, f, now);
-  for (int i = 0; i < TX_POOL; i++)
-  {
-    if (s_tx[i].busy && now - s_tx[i].at < TX_LOST_MS)
-    {
-      continue;
-    }
-    s_tx[i].busy = true;
-    s_tx[i].at = now;
-    memcpy(s_tx[i].data, f->d, f->len);
-    s_tx[i].frame = (twai_frame_t){.header = {.id = f->id, .dlc = f->len}, .buffer = s_tx[i].data, .buffer_len = f->len};
-    if (twai_node_transmit(s_node, &s_tx[i].frame, 0) != ESP_OK)
-    {
-      s_tx[i].busy = false;
-      s_unsent++;
-    }
-    return;
-  }
-  s_unsent++;  // tp20 i tak powtórzy albo otworzy kanał od nowa
-}
-
 static void on_wake(void *arg)
 {
   (void)arg;
@@ -175,7 +230,8 @@ static void wake_for(const tp20_t *tp, uint32_t now, int32_t *wait)
 static void report(uint32_t now)
 {
   static const char *const NAME[R32_CHANNELS] = {"silnik", "zegary", "DSG"};
-  static uint32_t stats_at, reads[R32_CHANNELS], errors[R32_CHANNELS];
+  static uint32_t stats_at, reads[R32_CHANNELS], errors[R32_CHANNELS], dumped_at[R32_CHANNELS];
+  static const char *dumped[R32_CHANNELS];
   for (int i = 0; i < R32_CHANNELS; i++)
   {
     const r32_chan_t *c = &s_r32.ch[i];
@@ -183,9 +239,15 @@ static void report(uint32_t now)
     {
       errors[i] = c->errors;
       ESP_LOGW(TAG, "%s: %s", NAME[i], c->error ? c->error : "-");
-      trace_dump();
+      if (s_dump_left == 0 && (c->error != dumped[i] || now - dumped_at[i] >= DUMP_AGAIN_MS))
+      {
+        dumped[i] = c->error;
+        dumped_at[i] = now;
+        dump_start();
+      }
     }
   }
+  dump_line(now);
   if (now - stats_at < STATS_MS)
   {
     return;
@@ -200,14 +262,13 @@ static void report(uint32_t now)
     reads[i] = c->reads;
   }
   stats_at = now;
-  ESP_LOGI(TAG, "%szgubione %u, niewysłane %u", t, (unsigned)s_lost, (unsigned)s_unsent);
+  ESP_LOGI(TAG, "%szgubione %u, przerwy łącza %u", t, (unsigned)s_lost, (unsigned)s_breaks);
 }
 
 static void can_task(void *arg)
 {
   (void)arg;
-  uint32_t status_at = 0, off_at = 0;
-  bool off = false;
+  uint32_t status_at = 0, start_at = 0;
   while (1)
   {
     tp20_frame_t f;
@@ -220,16 +281,14 @@ static void can_task(void *arg)
       scan_rx(&s_scan, &f, now);
     }
 
-    if (s_bus_off && !off)
+    if (s_node != NULL && (s_bus_off || txq_dead(&s_q, now)))
     {
-      off = true;
-      off_at = now;
-      ESP_LOGW(TAG, "bus-off");
+      start_at = now + (s_bus_off ? BUS_OFF_WAIT_MS : 0);
+      link_down(now);
     }
-    else if (off && now - off_at >= BUS_OFF_WAIT_MS)
+    if (s_node == NULL && (int32_t)(now - start_at) >= 0 && !node_start())
     {
-      off = s_bus_off = false;
-      twai_node_recover(s_node);
+      start_at = now + BUS_OFF_WAIT_MS;
     }
 
     uint32_t fields;
@@ -247,9 +306,14 @@ static void can_task(void *arg)
     }
 
     tp20_frame_t out;
-    while (r32_poll(&s_r32, now, &out) || scan_poll(&s_scan, now, &out))
+    while (s_node != NULL && txq_room(&s_q) && (r32_poll(&s_r32, now, &out) || scan_poll(&s_scan, now, &out)))
     {
-      send(&out, now);
+      trace(true, &out, now);
+      txq_put(&s_q, &out, now);
+    }
+    if (s_node != NULL)
+    {
+      send(now);
     }
 
     int32_t wait = INT32_MAX;
@@ -281,15 +345,5 @@ void can_task_start(void)
   scan_init(&s_scan, &s_r32);
   const esp_timer_create_args_t wake = {.callback = on_wake, .name = "can_wake"};
   ESP_ERROR_CHECK(esp_timer_create(&wake, &s_wake));
-
-  const twai_onchip_node_config_t cfg = {
-      .io_cfg = {.tx = BOARD_CAN_TX, .rx = BOARD_CAN_RX, .quanta_clk_out = GPIO_NUM_NC, .bus_off_indicator = GPIO_NUM_NC},
-      .bit_timing = {.bitrate = 500000},
-      .tx_queue_depth = TX_POOL,
-  };
-  ESP_ERROR_CHECK(twai_new_node_onchip(&cfg, &s_node));
-  const twai_event_callbacks_t cbs = {.on_rx_done = on_rx, .on_tx_done = on_tx, .on_state_change = on_state};
-  ESP_ERROR_CHECK(twai_node_register_event_callbacks(s_node, &cbs, NULL));
-  ESP_ERROR_CHECK(twai_node_enable(s_node));
   configASSERT(xTaskCreatePinnedToCore(can_task, "can", STACK, NULL, PRIORITY, NULL, CORE) == pdPASS);
 }

@@ -10,6 +10,7 @@
 #define AUX_EVERY_MS 300      // wolne grupy zegarów i DSG; podtrzymuje też kanał (zamyka się po ~1 s ciszy)
 #define SLOW_EVERY 3          // wolna grupa silnika co tyle obiegów
 #define ASK_TIMEOUT_MS 3500
+#define RATIO_AGE_MS 1000     // starsze obroty albo prędkość nie mówią, jaki jest bieg
 
 #define BIT(f) (1u << (f))
 #define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR))
@@ -60,7 +61,7 @@ bool r32_aux_closed(const r32_t *r)
 {
   for (int i = R32_CLUSTER; i <= R32_DSG; i++)
   {
-    if (r->ch[i].active || r->ch[i].tp.txq_n > 0)
+    if (r->ch[i].active || tp20_closing(&r->ch[i].tp))
     {
       return false;
     }
@@ -266,6 +267,8 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
     if (FIELDS[i].out == F_RPM)
     {
       r->rpm = v;
+      r->rpm_at = now;
+      r->has_rpm = true;
     }
     if (FIELDS[i].out == F_SPEED)
     {
@@ -294,7 +297,17 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
       r->cb(r->ctx, F_LEVER, (float)code);
     }
   }
-  const float g = r32_gear(r->shown, r->target, r->rpm, r->speed, &r->gear_hold);
+  float g;
+  if (r->has_rpm && r->has_speed && now - r->rpm_at <= RATIO_AGE_MS && now - r->speed_at <= RATIO_AGE_MS)
+  {
+    g = r32_gear(r->shown, r->target, r->rpm, r->speed, &r->gear_hold);
+  }
+  else
+  {
+    // Bez silnika nie wiadomo, czy zadany bieg jest już załączony: zostaje M z FIS oraz P, R, N.
+    const bool number = r->target[1] >= '1' && r->target[1] <= '6';
+    g = r32_gear(r->shown, number ? "" : r->target, 0, 0, &r->gear_hold);
+  }
   if (!isnan(g))
   {
     r->cb(r->ctx, F_GEAR, g);
@@ -370,7 +383,7 @@ static void step(r32_t *r, int idx, uint32_t now)
   }
   if (tp->state == TP20_FAILED || tp->state == TP20_CLOSED)
   {
-    if (!c->active && (c->error == NULL || after(now, c->retry_at)) && tp->txq_n == 0)
+    if (!c->active && (c->error == NULL || after(now, c->retry_at)) && !tp20_closing(tp))
     {
       tp20_open(tp, now);
       c->active = true;
@@ -441,4 +454,16 @@ bool r32_poll(r32_t *r, uint32_t now, tp20_frame_t *out)
     }
   }
   return false;
+}
+
+void r32_link_down(r32_t *r, uint32_t now)
+{
+  for (int i = 0; i < R32_CHANNELS; i++)
+  {
+    tp20_init(&r->ch[i].tp, CHANNELS[i].module, CHANNELS[i].our_rx);
+    if (r->ch[i].active)
+    {
+      dropped(r, i, "CAN does not send", now);
+    }
+  }
 }

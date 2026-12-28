@@ -45,8 +45,8 @@ typedef struct {
   uint32_t visible;
   bool log_all, paused;
   float rpm, speed;
-  bool has_speed;
-  uint32_t speed_at;
+  bool has_speed, has_rpm;
+  uint32_t speed_at, rpm_at;
   char shown[3], target[3];
   int gear_hold;
   r32_ask_t ask;
@@ -70,6 +70,7 @@ bool r32_engine_answer(r32_t *r, const uint8_t **resp, int *len, bool *failed);
 bool r32_speed(const r32_t *r, uint32_t now, uint32_t max_age_ms, float *kmh);
 bool r32_up(const r32_t *r, int channel);
 
+void r32_link_down(r32_t *r, uint32_t now);  // CAN nie nadaje: wszystkie kanały od nowa, bez wysyłania
 void r32_rx(r32_t *r, const tp20_frame_t *f, uint32_t now);
 bool r32_poll(r32_t *r, uint32_t now, tp20_frame_t *out);
 

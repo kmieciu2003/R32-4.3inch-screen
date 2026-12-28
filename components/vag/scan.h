@@ -46,6 +46,7 @@ typedef struct {
 void scan_init(scan_t *s, r32_t *r);
 bool scan_start(scan_t *s);             // false, gdy coś trwa
 bool scan_clear(scan_t *s, int module);  // indeks w SCAN_ADDR
+void scan_link_down(scan_t *s);          // CAN nie nadaje: bieżący moduł to błąd
 void scan_rx(scan_t *s, const tp20_frame_t *f, uint32_t now);
 bool scan_poll(scan_t *s, uint32_t now, tp20_frame_t *out);
 const scan_result_t *scan_result(const scan_t *s);

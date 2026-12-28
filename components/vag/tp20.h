@@ -48,6 +48,7 @@ typedef struct {
   uint32_t last_tx;
   bool sent_any;
   uint32_t deadline;
+  bool cancel;            // closed before the answer to the setup: a late D0 still gets its A8
   bool wait_ack;          // BUSY: waiting for the ACK of our packet (else for the answer)
   uint8_t seq_tx;
   tp20_frame_t request;   // the packet in flight, for a repeat
@@ -72,3 +73,4 @@ void tp20_rx(tp20_t *c, const tp20_frame_t *f, uint32_t now);
 bool tp20_poll(tp20_t *c, uint32_t now, tp20_frame_t *out);
 const uint8_t *tp20_response(const tp20_t *c, int *len);
 void tp20_close(tp20_t *c);
+bool tp20_closing(const tp20_t *c);  // closed or failed, but A8 is still to be sent (or may be needed)
