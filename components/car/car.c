@@ -25,6 +25,7 @@ const param_def_t PARAMS[P_COUNT] = {
     [P_TRIM1] = {T_TRIM1, T_U_PCT, -25, 25, 1, 0, NAN, NAN, NAN, -20, 20, 0.5f},
     [P_TRIM2] = {T_TRIM2, T_U_PCT, -25, 25, 1, 0, NAN, NAN, NAN, -20, 20, 0.5f},
     [P_SPRINT] = {T_SPRINT, T_U_S, 0, 0, 1, 0, NAN, NAN, NAN, 0, 0, 0},
+    [P_SLIP] = {T_SLIP, T_U_RPM, -500, 1500, 0, 10, NAN, NAN, NAN, -500, 1500, 50},
 };
 
 static limits_t s_limits[P_COUNT];
@@ -46,7 +47,7 @@ bool param_numeric(param_t p) { return PARAMS[p].max > PARAMS[p].min; }
 
 static r32_field_t field_of(param_t p)
 {
-  static const uint8_t F[P_COUNT] = {F_RPM, F_SPEED, F_LEVER, F_OIL, F_DSG, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_LEVER, F_GEAR, F_GEAR_REQ, F_MAF, F_MAF, F_MAF, F_TRIM1, F_TRIM2, F_SPEED};
+  static const uint8_t F[P_COUNT] = {F_RPM, F_SPEED, F_LEVER, F_OIL, F_DSG, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_LEVER, F_GEAR, F_GEAR_REQ, F_MAF, F_MAF, F_MAF, F_TRIM1, F_TRIM2, F_SPEED, F_SLIP};
   return F[p];
 }
 
@@ -61,7 +62,7 @@ uint32_t param_fields(param_t p)
   {
     return BIT(F_MAF) | BIT(F_INJ) | (p == P_FUEL_100 ? BIT(F_SPEED) : 0);
   }
-  return BIT(field_of(p)) | (p == P_LEVER ? BIT(F_GEAR) : p == P_GEAR || p == P_GEAR_REQ ? BIT(F_LEVER) : 0);
+  return BIT(field_of(p)) | (p == P_LEVER ? BIT(F_GEAR) : p == P_GEAR || p == P_GEAR_REQ ? BIT(F_LEVER) : p == P_SLIP ? BIT(F_GEAR) : 0);
 }
 
 #define SPRINT_GAP_MS 1500   // po dłuższej przerwie w odczytach pomiar nie ma sensu

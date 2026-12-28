@@ -187,6 +187,35 @@ static void neutral_and_park_have_no_gear(void)
   }
 }
 
+static void slip_uses_the_shaft_of_the_engaged_gear(void)
+{
+  reset(BIT(F_SLIP) | BIT(F_GEAR), false);
+  s_kmh = 0;
+  s_target = '1';
+  s_shaft[0] = 50; s_shaft[1] = 20; s_shaft[2] = 5;  // rusza: sprzęgło jeszcze ślizga
+  run(3000);
+  CHECK(val(F_SLIP, 960));
+  s_target = '2';
+  run(1500);
+  CHECK(val(F_SLIP, 1440));
+  s_target = s_fis = s_lever[1] = 'R';
+  run(1500);
+  CHECK(val(F_SLIP, 960));  // wsteczny jest na wałku 1
+  s_lever[1] = s_fis = 'N';
+  run(500);
+  const int n = s_val[F_SLIP].n;
+  run(2000);
+  CHECK(s_val[F_SLIP].n == n);  // na luzie nic nie jest załączone
+  reset(BIT(F_SLIP) | BIT(F_GEAR), false);
+  memcpy(s_lever, "TT", 2);
+  s_fis = '3'; s_target = '4';
+  run(3000);
+  CHECK(val(F_GEAR, 3) && s_val[F_SLIP].n == 0);  // w trakcie zmiany biegu nie wiadomo, które sprzęgło pracuje
+  s_fis = '4';
+  run(1500);
+  CHECK(val(F_SLIP, 64));
+}
+
 static void lever_tt_is_m(void)
 {
   reset(BIT(F_LEVER) | BIT(F_GEAR), false);
@@ -368,6 +397,7 @@ int main(void)
   RUN(the_requested_gear_comes_before_the_engaged_one);
   RUN(a_temperature_below_the_sensor_range_is_no_data);
   RUN(neutral_and_park_have_no_gear);
+  RUN(slip_uses_the_shaft_of_the_engaged_gear);
   RUN(lever_tt_is_m);
   RUN(refused_channel_is_retried);
   RUN(a_silent_cluster_does_not_stop_the_engine);

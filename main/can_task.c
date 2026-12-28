@@ -221,6 +221,12 @@ static void on_raw(void *ctx, const r32_raw_t *raw)
 {
   (void)ctx;
   app_put_raw(raw);
+  if (raw->ch == RAW_HALDEX)  // także przez USB, bo karty może nie być
+  {
+    char t[RAW_LINE_MAX];
+    t[log_raw_line(t, raw, 0) - 1] = '\0';
+    ESP_LOGI(TAG, "%s", t);
+  }
 }
 
 // Ramka wstrzymana przez T3 (kilka ms) ma wyjść o czasie, a nie po całym takcie systemu.
@@ -304,6 +310,10 @@ static void can_task(void *arg)
     if (app_take_scan())
     {
       scan_start(&s_scan);
+    }
+    if (app_take_haldex())
+    {
+      scan_data(&s_scan);
     }
     const int module = app_take_clear();
     if (module >= 0)

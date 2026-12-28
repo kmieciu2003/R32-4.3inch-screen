@@ -63,7 +63,7 @@ void sim_state(app_state_t *out, uint32_t now)
 // ---------------------------------------------------------------- błędy
 #define STEP_MS 300
 
-static struct { bool run, clearing; int module; uint32_t from; } s_job;
+static struct { bool run, clearing, reading, read; int module; uint32_t from; } s_job;
 static bool s_scanned, s_cleared[SCAN_MODULES], s_refused[SCAN_MODULES];
 
 static void fill(scan_module_t *m, int i)
@@ -94,7 +94,7 @@ bool sim_scan(uint32_t now)
     return false;
   }
   s_job.run = true;
-  s_job.clearing = false;
+  s_job.clearing = s_job.reading = false;
   s_job.from = now;
   s_scanned = true;
   memset(s_refused, 0, sizeof(s_refused));
@@ -108,7 +108,21 @@ bool sim_clear(int module, uint32_t now)
     return false;
   }
   s_job.run = s_job.clearing = true;
+  s_job.reading = false;
   s_job.module = module;
+  s_job.from = now;
+  return true;
+}
+
+bool sim_haldex(uint32_t now)
+{
+  if (s_job.run)
+  {
+    return false;
+  }
+  s_job.run = s_job.reading = true;
+  s_job.clearing = false;
+  s_job.module = 6;
   s_job.from = now;
   return true;
 }
@@ -116,7 +130,18 @@ bool sim_clear(int module, uint32_t now)
 static void sim_faults(scan_result_t *r, uint32_t now)
 {
   int done = SCAN_MODULES;
-  if (s_job.run)
+  if (s_job.run && s_job.reading)
+  {
+    const int group = 1 + (int)((now - s_job.from) / 60);
+    s_job.run = group <= 255;
+    s_job.read = !s_job.run;
+    r->busy = r->reading = s_job.run;
+    r->current = s_job.module;
+    r->data = SCAN_WAIT;
+    r->group = group;
+    r->groups = group / 18;
+  }
+  else if (s_job.run)
   {
     const int step = (int)((now - s_job.from) / STEP_MS);
     if (s_job.clearing && step >= 4)
@@ -133,6 +158,11 @@ static void sim_faults(scan_result_t *r, uint32_t now)
     r->busy = s_job.run;
     r->clearing = s_job.run && s_job.clearing;
     r->current = s_job.clearing ? s_job.module : step < SCAN_MODULES ? step : 0;
+  }
+  if (s_job.read && !r->reading)
+  {
+    r->data = SCAN_OK;
+    r->groups = 14;
   }
   for (int i = 0; i < SCAN_MODULES && s_scanned; i++)
   {

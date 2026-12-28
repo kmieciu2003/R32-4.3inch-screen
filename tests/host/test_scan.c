@@ -242,8 +242,77 @@ static void a_scan_never_clears(void)
   for (int i = 0; i < SCAN_MODULES; i++) CHECK(!asked_service(SCAN_ADDR[i], 0x14));
 }
 
+static r32_raw_t s_raw[300];
+static int s_raw_n;
+static void on_raw(void *ctx, const r32_raw_t *r) { (void)ctx; if (r->ch == RAW_HALDEX && s_raw_n < 300) s_raw[s_raw_n++] = *r; }
+static void data_all(int kmh) { reset(kmh); s_r.raw = on_raw; s_raw_n = 0; }
+
+static void haldex_data_is_read_once_at_a_standstill(void)
+{
+  data_all(0);
+  put(0x0A, 1000, 0x62);
+  scan_all();
+  s_log_n = 0;
+  CHECK(scan_data(&s_s) && !scan_data(&s_s) && !scan_start(&s_s) && scan_result(&s_s)->reading);
+  feed(60000, true);
+  const scan_result_t *r = scan_result(&s_s);
+  CHECK(!r->busy && !r->reading && r->data == SCAN_OK && r->groups == 3 && s_raw_n == 3);
+  CHECK(s_raw[0].group == 1 && s_raw[0].len == 12 && s_raw[0].d[2] == 130 && s_raw[1].group == 125 && s_raw[2].group == 255);
+  CHECK(count_group(0x0A, 1) == 1 && count_group(0x0A, 254) == 1 && count_group(0x0A, 0) == 0);
+  CHECK(result(0x0A)->state == SCAN_OK && result(0x0A)->n == 1);  // wynik skanu błędów zostaje
+  CHECK(!asked_service(0x0A, 0x14) && !asked_service(0x0A, 0x18) && !sim(0x0A)->open);
+  for (int i = 0; i < SCAN_MODULES; i++) if (SCAN_ADDR[i] != 0x0A && SCAN_ADDR[i] != 1 && SCAN_ADDR[i] != 2 && SCAN_ADDR[i] != 7) CHECK(setups(SCAN_ADDR[i], NULL, 9) == 0);
+}
+static void haldex_data_is_not_read_when_moving(void)
+{
+  data_all(5);
+  scan_data(&s_s);
+  feed(20000, true);
+  CHECK(scan_result(&s_s)->data == SCAN_SKIPPED && setups(0x0A, NULL, 9) == 0);
+  data_all(0);
+  sim(0x01)->silent = true;  // brak prędkości
+  feed(1000, false);
+  scan_data(&s_s);
+  feed(20000, true);
+  CHECK(scan_result(&s_s)->data == SCAN_SKIPPED && setups(0x0A, NULL, 9) == 0);
+}
+static void haldex_is_dropped_when_the_car_starts(void)
+{
+  data_all(0);
+  scan_data(&s_s);
+  feed(1500, true);
+  CHECK(sim(0x0A)->open && scan_result(&s_s)->busy);
+  s_kmh = 5;
+  feed(1000, true);
+  CHECK(!sim(0x0A)->open && !scan_result(&s_s)->busy && scan_result(&s_s)->data == SCAN_SKIPPED);
+  CHECK(scan_result(&s_s)->group < 255 && count_group(0x0A, 255) == 0);  // przerwane w połowie
+}
+static void a_group_that_breaks_the_channel_is_passed_over(void)
+{
+  data_all(0);
+  sim(0x0A)->mute_group = 40;
+  scan_data(&s_s);
+  feed(90000, true);
+  CHECK(scan_result(&s_s)->data == SCAN_OK && s_raw_n == 3 && count_group(0x0A, 41) == 1 && setups(0x0A, NULL, 9) == 2);
+}
+static void haldex_data_survives_a_dead_link(void)
+{
+  data_all(0);
+  scan_data(&s_s);
+  feed(1500, true);
+  scan_link_down(&s_s);
+  feed(5000, true);
+  CHECK(!scan_result(&s_s)->busy && scan_result(&s_s)->data == SCAN_ERROR && result(0x0A)->state == SCAN_NONE);
+  CHECK(scan_start(&s_s));
+}
+
 int main(void)
 {
+  RUN(haldex_data_is_read_once_at_a_standstill);
+  RUN(haldex_data_is_not_read_when_moving);
+  RUN(haldex_is_dropped_when_the_car_starts);
+  RUN(a_group_that_breaks_the_channel_is_passed_over);
+  RUN(haldex_data_survives_a_dead_link);
   RUN(every_module_is_read);
   RUN(engine_falls_back_to_sae);
   RUN(bordnetz_answer_in_parts_is_joined);

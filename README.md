@@ -17,9 +17,9 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 
 ## Obsługa
 - **Machnięcie w bok** zmienia stronę: Bieg, Zegar, Siatka, Wykres, Błędy.
-- **Dotknięcie pola** otwiera listę 19 parametrów: obroty, prędkość, dźwignia z biegiem, bieg aktualny, bieg zadany, olej, DSG, płyn, napięcie, dolot,
-  obciążenie, temperatura zewnętrzna, LAUNCH, spalanie (l/h i l/100 km), masa powietrza, korekty mieszanki obu rzędów i czas 0-100 km/h.
-  Listwa u góry przyjmuje tylko 14 wartości liczbowych, a wykres te same i oba biegi.
+- **Dotknięcie pola** otwiera listę 20 parametrów: obroty, prędkość, dźwignia z biegiem, bieg aktualny, bieg zadany, olej, DSG, płyn, napięcie, dolot,
+  obciążenie, temperatura zewnętrzna, LAUNCH, spalanie (l/h i l/100 km), masa powietrza, korekty mieszanki obu rzędów, czas 0-100 km/h i poślizg sprzęgła.
+  Listwa u góry przyjmuje tylko 15 wartości liczbowych, a wykres te same i oba biegi.
 - **Przytrzymanie 3 s** otwiera ustawienia: jasność, motyw, język (polski, angielski), powrót do domyślnego układu.
   Płytka nie reguluje podświetlenia, więc suwak przyciemnia kolory.
 - **Ustawienia → Parametry:** lista wszystkich parametrów. Dotknięty można wyłączyć z listy wyboru i ustawić mu próg
@@ -34,6 +34,10 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 - **Spalanie** jest liczone z masy powietrza, więc przy pełnym gazie (bogata mieszanka) jest zaniżone. l/100 km od 5 km/h.
 - **0-100 km/h** mierzy się samo przy każdym ruszeniu z postoju; zostaje ostatni wynik. Prędkość przychodzi co 0,2-0,5 s,
   więc chwile startu i setki są wyliczane między odczytami. Powyżej 30 s to zwykła jazda i nie jest zapisywana.
+- **Poślizg sprzęgła:** obroty silnika minus obroty wałka załączonego biegu. W jeździe do ok. 50 obr/min, przy ruszaniu kilkaset.
+  Na luzie i w trakcie zmiany biegu nie jest liczony. Wartość ujemna: hamowanie silnikiem.
+- **Dane Haldexa:** Błędy → Haldex → ODCZYTAJ DANE czyta raz wszystkie bloki pomiarowe modułu, do pliku `.csv` i na UART.
+  Działa tylko na postoju (jak ABS), bo nie wiadomo, czy taka sesja nie wyłącza napędu tylnej osi.
 - LAUNCH pokazuje pierwszy niespełniony warunek startu. Progi są szacunkowe, a stanu ESP ekran nie sprawdza.
 
 ### ABS
@@ -47,7 +51,7 @@ Karta musi mieć **FAT32**. Log rusza sam po jej wykryciu (czerwona kropka w rog
 zapis staje, stare pliki zostają. Brak danych jest zapisywany jako 0, a pola `Engine link`, `Cluster link` i `DSG link`
 mówią, czy połączenie wtedy działało.
 
-Plik ma 35 pól: wszystkie wartości z ekranu oraz bieg przygotowany, czas wtrysku, dwie dodatkowe temperatury DSG, obroty wałków,
+Plik ma 36 pól: wszystkie wartości z ekranu oraz bieg przygotowany, czas wtrysku, dwie dodatkowe temperatury DSG, obroty wałków,
 przepustnicę, kąt zapłonu, temperatury spalin, ciśnienie powietrza i paliwo w baku. **Jeszcze niepotwierdzone w jeździe:**
 `Throttle`, `Ignition`, `Exhaust 1/2`, `Air pressure` i `Tank`. Podczas logu silnik ma więcej grup do odczytania,
 więc obroty odświeżają się o ok. połowę rzadziej, a wolne pola co kilka sekund.

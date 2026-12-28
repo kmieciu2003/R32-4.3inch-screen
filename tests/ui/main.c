@@ -20,7 +20,8 @@ static uint32_t s_want;
 void app_read(app_state_t *out) { *out = s_app; }
 void app_want(uint32_t fields) { s_want = fields; }
 const char *app_version(void) { return "0.1.0"; }
-static int s_scans, s_clears, s_cleared;
+static int s_scans, s_clears, s_cleared, s_reads;
+bool app_haldex(void) { s_reads++; return true; }
 bool app_scan(void) { s_scans++; return true; }
 bool app_clear(int module) { s_clears++; s_cleared = module; return true; }
 
@@ -172,7 +173,7 @@ static void no_label_leaves_its_box(void)
     sim_state(&s_app, 0);
     if (k == NOTHING) memset(&s_app.car, 0, sizeof(s_app.car));
     if (k == LOW) for (int f = 0; f < F_COUNT; f++) if (f != F_LEVER && f != F_GEAR && f != F_GEAR_REQ) put(f, -10);
-    if (k == HIGH) { put(F_RPM, 7000); put(F_SPEED, 260); put(F_LOAD, 100); put(F_OIL, 150); put(F_DSG, 150); put(F_COOLANT, 130); put(F_VOLT, 15.9f); put(F_INTAKE, 80); put(F_OUTSIDE, 50); put(F_LEVER, LEVER_M); put(F_GEAR, 6); put(F_MAF, 240); put(F_TRIM1, 25); put(F_TRIM2, -25); s_app.car.sprint.result = 29.9f; }
+    if (k == HIGH) { put(F_RPM, 7000); put(F_SPEED, 260); put(F_LOAD, 100); put(F_OIL, 150); put(F_DSG, 150); put(F_COOLANT, 130); put(F_VOLT, 15.9f); put(F_INTAKE, 80); put(F_OUTSIDE, 50); put(F_LEVER, LEVER_M); put(F_GEAR, 6); put(F_MAF, 240); put(F_TRIM1, 25); put(F_TRIM2, -25); put(F_SLIP, 1500); s_app.car.sprint.result = 29.9f; }
     if (k == COLD_ALL) { put(F_LEVER, LEVER_P); put(F_GEAR, 0); put(F_OIL, 20); put(F_DSG, 20); put(F_COOLANT, 20); }
     if (k >= STATES)
     {
@@ -451,7 +452,7 @@ static void default_layout_restores_slots_only(void)
   CHECK(memcmp(&s_set, &want, sizeof(want)) == 0 && s_saves == 1);
 }
 
-static void open_choice(void) { open_panel(); tap("włączone: 19 z 19"); CHECK(see(CHOICE) && !see(PANEL)); }
+static void open_choice(void) { open_panel(); tap("włączone: 20 z 20"); CHECK(see(CHOICE) && !see(PANEL)); }
 static void turn_to(const char *name)
 {
   for (int i = 0; i < 6 && !see(name); i++)
@@ -472,7 +473,7 @@ static void a_switched_off_value_leaves_the_list(void)
   switch_value("LAUNCH", "wyłączony");
   CHECK(s_saves == 2 && see(CHOICE) && !settings_offered(&s_set, P_INTAKE) && !settings_offered(&s_set, P_LAUNCH));
   tap("GOTOWE");
-  CHECK(see(PANEL) && see("włączone: 17 z 19"));
+  CHECK(see(PANEL) && see("włączone: 18 z 20"));
   tap("ZAMKNIJ");
   press(133, 179, 60);
   CHECK(see(PICKER) && !see("DOLOT") && !see("LAUNCH") && see("ZEWN.") && see("BIEG"));
@@ -584,7 +585,7 @@ static void the_picker_turns_pages(void)
   tap("3/5 →");
   CHECK(see("4/5 →") && see("BIEG ZAD.") && see("POWIETRZE") && !see("LAUNCH"));
   tap("4/5 →");
-  CHECK(see("5/5 →") && see("KOREKTA 1") && see("0-100 km/h"));
+  CHECK(see("5/5 →") && see("KOREKTA 1") && see("0-100 km/h") && see("POŚLIZG"));
   tap("5/5 →");
   CHECK(see("1/5 →"));
   tap("1/5 →");
@@ -616,7 +617,7 @@ static void the_settings_list_turns_pages_and_stays(void)
   CHECK(see(CHOICE) && see("2/5 →") && see("PŁYN"));  // wraca na tę samą stronę
   tap("GOTOWE");
   CHECK(see(PANEL));
-  tap("włączone: 19 z 19");
+  tap("włączone: 20 z 20");
   CHECK(see("1/5 →"));
   picker_cells = PICKER_CELLS;
 }
@@ -639,7 +640,7 @@ static void overlays_fit_in_both_languages(void)
       run(10500);
       open_panel();
       check_labels(lv_screen_active());
-      tap(lang ? "enabled: 19 of 19" : "włączone: 19 z 19");
+      tap(lang ? "enabled: 20 of 20" : "włączone: 20 z 20");
       check_labels(lv_screen_active());
       for (param_t p = 0; p < P_COUNT; p++)
       {
@@ -992,6 +993,33 @@ static void colour_tells_active_from_stored(void)
   CHECK(lv_color_eq(lv_obj_get_style_border_color(abs, 0), theme(TH_WARN)));
 }
 
+static void haldex_has_a_button_for_its_data(void)
+{
+  open_faults();
+  s_reads = 0;
+  tap("silnik");
+  CHECK(!see("ODCZYTAJ DANE"));
+  swipe(-300); swipe(300);
+  tap("Haldex");
+  CHECK(see("ODCZYTAJ DANE") && see("Tylko na postoju, ok. 20 s.") && s_reads == 0);
+  tap("ODCZYTAJ DANE");
+  CHECK(s_reads == 1);
+  s_app.scan.busy = s_app.scan.reading = true; s_app.scan.current = 6; s_app.scan.data = SCAN_WAIT; s_app.scan.group = 37; s_app.scan.groups = 12;
+  run(200);
+  CHECK(see("grupa 37 z 255, odczytane: 12") && !see("KASUJ: trzymaj 2 s"));
+  tap("ODCZYTAJ DANE");
+  CHECK(s_reads == 1);  // drugi raz dopiero po zakończeniu
+  check_labels(lv_screen_active());
+  s_app.scan.busy = s_app.scan.reading = false; s_app.scan.data = SCAN_OK; s_app.scan.groups = 14;
+  run(200);
+  CHECK(see("gotowe, odczytane grupy: 14"));
+  save("haldex");
+  s_app.scan.data = SCAN_SKIPPED;
+  run(200);
+  CHECK(see("przerwane: auto jedzie albo brak prędkości"));
+  check_labels(lv_screen_active());
+  s_app.scan.data = SCAN_NONE;
+}
 static void leaving_the_page_closes_the_module(void)
 {
   open_faults();
@@ -1049,7 +1077,7 @@ static void pictures(void)
     strcpy(s_app.log_file, "r32_0001.mlg");
     open_panel();
     save(light ? "panel-jasny" : "panel-ciemny");
-    tap("włączone: 19 z 19");
+    tap("włączone: 20 z 20");
     switch_value("DOLOT", "wyłączony");
     switch_value("LAUNCH", "wyłączony");
     save(light ? "wybor-jasny" : "wybor-ciemny");
@@ -1169,6 +1197,7 @@ int main(int argc, char **argv)
   RUN(ignored_codes_are_not_counted);
   RUN(skipped_abs_shows_its_wrapped_reason);
   RUN(colour_tells_active_from_stored);
+  RUN(haldex_has_a_button_for_its_data);
   RUN(leaving_the_page_closes_the_module);
   RUN(faults_fit_in_both_languages);
   RUN(pictures);

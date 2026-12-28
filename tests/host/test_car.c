@@ -165,6 +165,15 @@ static void other_drives_give_no_sprint(void)
   CHECK(isnan(sprint()));
 }
 
+static void slip_is_rounded_to_tens(void)
+{
+  clear();
+  CHECK(is(P_SLIP, "—"));
+  put(F_SLIP, 32); CHECK(is(P_SLIP, "30") && s.zone == Z_NONE);
+  put(F_SLIP, -4); CHECK(is(P_SLIP, "0"));
+  put(F_SLIP, -128); CHECK(is(P_SLIP, "-130"));
+}
+
 static void a_param_asks_for_its_fields(void)
 {
   CHECK(param_fields(P_OIL) == 1u << F_OIL);
@@ -175,7 +184,8 @@ static void a_param_asks_for_its_fields(void)
   CHECK(param_fields(P_FUEL_H) == (1u << F_MAF | 1u << F_INJ) && param_fields(P_FUEL_100) == (1u << F_MAF | 1u << F_INJ | 1u << F_SPEED));
   CHECK(param_fields(P_SPRINT) == 1u << F_SPEED && param_fields(P_TRIM2) == 1u << F_TRIM2);
   CHECK(param_charted(P_GEAR) && param_charted(P_GEAR_REQ) && param_charted(P_OIL) && !param_charted(P_LEVER) && !param_charted(P_LAUNCH) && !param_charted(P_SPRINT));
-  CHECK(n == 14 && !param_numeric(P_SPRINT) && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
+  CHECK(param_fields(P_SLIP) == (1u << F_SLIP | 1u << F_GEAR) && param_charted(P_SLIP));
+  CHECK(n == 15 && !param_numeric(P_SPRINT) && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
   CHECK(param_fields(P_GEAR) == (1u << F_GEAR | 1u << F_LEVER) && param_fields(P_GEAR_REQ) == (1u << F_GEAR_REQ | 1u << F_LEVER));
 }
 
@@ -191,6 +201,7 @@ int main(void)
   RUN(fuel_comes_from_the_air);
   RUN(a_sprint_is_timed_from_standstill_to_100);
   RUN(other_drives_give_no_sprint);
+  RUN(slip_is_rounded_to_tens);
   RUN(a_param_asks_for_its_fields);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

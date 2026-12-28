@@ -16,7 +16,7 @@
 #define BIT(f) (1u << (f))
 #define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR) | BIT(F_GEAR_REQ) | BIT(F_GEAR_NEXT))
 #define TEMP_BITS (BIT(F_DSG) | BIT(F_DSG2) | BIT(F_DSG3))
-#define SHAFT_BITS (BIT(F_SHAFT1) | BIT(F_SHAFT2))
+#define SHAFT_BITS (BIT(F_SLIP) | BIT(F_SHAFT1) | BIT(F_SHAFT2))
 #define TANK_BITS (BIT(F_OUTSIDE) | BIT(F_TANK))
 
 static const struct { uint8_t module; uint16_t our_rx; } CHANNELS[R32_CHANNELS] = {{0x01, 0x300}, {0x07, 0x303}, {0x02, 0x302}};
@@ -190,9 +190,9 @@ static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
   const uint32_t k = c->turn % 5, i = c->turn / 5;
   if (k == 4 && r->log_all)
   {
-    return i % 3 == 0 ? 19 : i % 3 == 1 ? 8 : dsg_survey(i / 3);
+    return i % 4 == 0 ? 19 : i % 4 == 2 ? dsg_survey(i / 4) : 8;
   }
-  return k < 4 ? DSG[k] : (w & SHAFT_BITS) && (!(w & TEMP_BITS) || i % 2) ? 8 : 19;
+  return k < 4 ? DSG[k] : (w & SHAFT_BITS) && (!(w & TEMP_BITS) || i % 4) ? 8 : 19;
 }
 
 static void dropped(r32_t *r, int idx, const char *why, uint32_t now)
@@ -315,6 +315,16 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
     }
     r->cb(r->ctx, FIELDS[i].out, v);
   }
+  // Poślizg tylko przy załączonym biegu równym zadanemu: w trakcie zmiany nie wiadomo, które sprzęgło pracuje.
+  // Wałek 1 to biegi 1, 3, 5 i R, wałek 2 to 2, 4, 6 (sprawdzone na nagraniu z jazdy).
+  if (idx == R32_DSG && group == 8 && n >= 3 && r->gear != 0 && r->gear == gear_char(r->target[1]))
+  {
+    const kwp_field_t *shaft = &f[r->gear < 0 || (int)r->gear % 2 ? 1 : 2];
+    if (f[0].ok && shaft->ok)
+    {
+      r->cb(r->ctx, F_SLIP, f[0].v - shaft->v);
+    }
+  }
   if (idx != R32_DSG || (group != 20 && group != 2))
   {
     return;
@@ -359,9 +369,20 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
     const bool number = r->target[1] >= '1' && r->target[1] <= '6';
     g = r32_gear(r->shown, number ? "" : r->target, 0, 0, &r->gear_hold);
   }
+  r->gear = isnan(g) ? 0 : g;
   if (!isnan(g))
   {
     r->cb(r->ctx, F_GEAR, g);
+  }
+}
+
+void r32_raw(const r32_t *r, uint8_t ch, const uint8_t *resp, int len, uint32_t now)
+{
+  if (r->raw != NULL && len > 2)
+  {
+    r32_raw_t raw = {.t = now, .ch = ch, .group = resp[1], .len = (uint8_t)(len - 2 < RAW_BYTES ? len - 2 : RAW_BYTES)};
+    memcpy(raw.d, resp + 2, raw.len);
+    r->raw(r->ctx, &raw);
   }
 }
 
@@ -408,12 +429,7 @@ static void answered(r32_t *r, int idx, uint32_t now)
   if (st == KWP_OK)
   {
     c->reads++;
-    if (r->raw != NULL && len > 2)
-    {
-      r32_raw_t raw = {.t = now, .ch = (uint8_t)idx, .group = c->group, .len = (uint8_t)(len - 2 < RAW_BYTES ? len - 2 : RAW_BYTES)};
-      memcpy(raw.d, resp + 2, raw.len);
-      r->raw(r->ctx, &raw);
-    }
+    r32_raw(r, (uint8_t)idx, resp, len, now);
     publish(r, idx, c->group, resp, len, now);
   }
   c->turn++;  // także po odmowie: takiej grupy nie ma, kanał zostaje

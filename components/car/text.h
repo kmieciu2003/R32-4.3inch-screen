@@ -12,7 +12,7 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
   X(LOAD, "OBCIĄŻENIE", "LOAD") X(OUTSIDE, "ZEWN.", "OUTSIDE") X(LAUNCH, "LAUNCH", "LAUNCH") \
   X(GEAR, "BIEG AKT.", "GEAR NOW") X(GEAR_REQ, "BIEG ZAD.", "GEAR REQ.") \
   X(FUEL_H, "SPAL. / H", "FUEL / H") X(FUEL_100, "SPAL. / 100", "FUEL / 100") X(MAF, "POWIETRZE", "AIR FLOW") \
-  X(TRIM1, "KOREKTA 1", "TRIM 1") X(TRIM2, "KOREKTA 2", "TRIM 2") X(SPRINT, "0-100 km/h", "0-100 km/h") \
+  X(TRIM1, "KOREKTA 1", "TRIM 1") X(TRIM2, "KOREKTA 2", "TRIM 2") X(SPRINT, "0-100 km/h", "0-100 km/h") X(SLIP, "POŚLIZG", "CLUTCH SLIP") \
   X(U_LH, "l/h", "l/h") X(U_L100, "l/100", "l/100") X(U_GS, "g/s", "g/s") X(U_S, "s", "s") \
   X(U_RPM, "obr/min", "rpm") X(U_KMH, "km/h", "km/h") X(U_C, "°C", "°C") X(U_V, "V", "V") X(U_PCT, "%", "%") \
   /* LAUNCH */ \
@@ -46,6 +46,10 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
     "The car is moving or the speed is unknown. Reading turns ABS and ESP off, so it only works at a standstill.") \
   X(MODULE_SILENT, "Moduł nie odpowiada.", "The module does not answer.") \
   X(MODULE_ERROR, "Nie udało się odczytać błędów.", "The faults could not be read.") \
+  X(READ_DATA, "ODCZYTAJ DANE", "READ DATA") X(DATA_HINT, "Tylko na postoju, ok. 20 s.", "Only at a standstill, about 20 s.") \
+  X(DATA_BUSY, "grupa %d z 255, odczytane: %d", "group %d of 255, read: %d") X(DATA_DONE, "gotowe, odczytane grupy: %d", "done, groups read: %d") \
+  X(DATA_MOVING, "przerwane: auto jedzie albo brak prędkości", "stopped: the car is moving or no speed") \
+  X(DATA_FAILED, "przerwane, odczytane grupy: %d", "interrupted, groups read: %d") \
   X(NOT_SCANNED, "Jeszcze nie odczytano.", "Not read yet.")
 
 typedef enum {

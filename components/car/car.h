@@ -4,10 +4,10 @@
 #include "r32.h"
 #include "text.h"
 
-// Stan auta i to, jak go pokazać: 19 parametrów do wyboru, ich zakresy i progi, dźwignia z biegiem i LAUNCH.
+// Stan auta i to, jak go pokazać: 20 parametrów do wyboru, ich zakresy i progi, dźwignia z biegiem i LAUNCH.
 
 typedef enum { P_RPM, P_SPEED, P_LEVER, P_OIL, P_DSG, P_COOLANT, P_VOLT, P_INTAKE, P_LOAD, P_OUTSIDE, P_LAUNCH, P_GEAR, P_GEAR_REQ,
-  P_FUEL_H, P_FUEL_100, P_MAF, P_TRIM1, P_TRIM2, P_SPRINT, P_COUNT } param_t;
+  P_FUEL_H, P_FUEL_100, P_MAF, P_TRIM1, P_TRIM2, P_SPRINT, P_SLIP, P_COUNT } param_t;
 
 // Z_NONE - w normie, Z_OK - LAUNCH gotowy
 typedef enum { Z_NONE, Z_OK, Z_COLD, Z_WARN, Z_CRIT } zone_t;

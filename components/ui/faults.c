@@ -10,6 +10,8 @@
 #define CLEAR_W 320
 #define TILE_W 125
 #define TILE_H 120
+#define HALDEX 0x0A
+#define READ_Y 396
 
 static int s_module;
 static lang_t s_lang;
@@ -17,6 +19,7 @@ static void (*s_open)(int);
 static lv_obj_t *s_parent, *s_title, *s_button, *s_button_text;  // SKANUJ albo KASUJ
 static lv_obj_t *s_tile[SCAN_MODULES], *s_text[SCAN_MODULES];
 static lv_obj_t *s_list, *s_fill;
+static lv_obj_t *s_read, *s_read_text;  // tylko Haldex: jednorazowy odczyt danych
 static bool s_busy, s_fired, s_drawn;
 static uint32_t s_pressed_at, s_seen;
 
@@ -25,6 +28,7 @@ static uint32_t mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 static uint32_t fingerprint(const scan_result_t *r)
 {
   uint32_t h = mix(2166136261u, (uint32_t)(r->busy | r->clearing << 1 | r->current << 2));
+  h = mix(h, (uint32_t)(r->reading | r->data << 1 | r->group << 4 | r->groups << 16));
   for (int i = 0; i < SCAN_MODULES; i++)
   {
     const scan_module_t *m = &r->m[i];
@@ -69,6 +73,15 @@ static void on_scan(lv_event_t *e)
   if (!s_busy)
   {
     app_scan();
+  }
+}
+
+static void on_read(lv_event_t *e)
+{
+  (void)e;
+  if (!s_busy)
+  {
+    app_haldex();
   }
 }
 
@@ -142,7 +155,16 @@ static void create_module(void)
     lv_obj_add_event_cb(s_button, on_clear, EVENTS[i], NULL);
   }
 
-  s_list = box_create(s_parent, 12, 94, 776, 386);
+  const bool haldex = SCAN_ADDR[s_module] == HALDEX;
+  if (haldex)
+  {
+    s_read = button_create(s_parent, 12, READ_Y, 260, 72, false);
+    lv_obj_set_style_border_color(s_read, theme(TH_ACCENT), 0);
+    lv_obj_add_event_cb(s_read, on_read, LV_EVENT_CLICKED, NULL);
+    label_put(label_create(s_read, &inter_24, theme(TH_ACCENT)), tr(s_lang, T_READ_DATA), &inter_24, 130, 45, MIDDLE);
+    s_read_text = label_create(s_parent, &inter_20, theme(TH_SECONDARY));
+  }
+  s_list = box_create(s_parent, 12, 94, 776, haldex ? READ_Y - 94 - 8 : 386);
   lv_obj_set_scrollable(s_list, true);
   lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
   lv_obj_set_clickable(s_list, true);
@@ -157,6 +179,7 @@ void faults_create(lv_obj_t *parent, int module, lang_t l, void (*open)(int))
   s_open = open;
   s_drawn = false;
   s_fired = true;
+  s_read = NULL;
   s_title = label_create(parent, &inter_20, theme(TH_SECONDARY));
   if (module < 0)
   {
@@ -229,6 +252,10 @@ static void update_list(const scan_result_t *r)
     snprintf(t, sizeof(t), "%s", tr(s_lang, T_CLEARING));
     f = &inter_24;
   }
+  else if (r->reading)
+  {
+    strcpy(t, "Haldex");
+  }
   else if (r->busy)
   {
     snprintf(t, sizeof(t), "%d/%d", r->current + 1, SCAN_MODULES);
@@ -253,8 +280,29 @@ static lv_obj_t *card(int *y, int head, const char *text)
   return c;
 }
 
+static void update_read(const scan_result_t *r)
+{
+  char t[80];
+  switch (r->data)
+  {
+  case SCAN_NONE: snprintf(t, sizeof(t), "%s", tr(s_lang, T_DATA_HINT)); break;
+  case SCAN_WAIT: snprintf(t, sizeof(t), tr(s_lang, T_DATA_BUSY), r->group, r->groups); break;
+  case SCAN_OK: snprintf(t, sizeof(t), tr(s_lang, T_DATA_DONE), r->groups); break;
+  case SCAN_SKIPPED: snprintf(t, sizeof(t), "%s", tr(s_lang, T_DATA_MOVING)); break;
+  case SCAN_SILENT: snprintf(t, sizeof(t), "%s", tr(s_lang, T_MODULE_SILENT)); break;
+  case SCAN_ERROR: snprintf(t, sizeof(t), tr(s_lang, T_DATA_FAILED), r->groups); break;
+  }
+  label_put(s_read_text, t, &inter_20, 288, READ_Y + 43, LEFT);
+  lv_obj_set_style_text_color(s_read_text, theme(r->data == SCAN_SKIPPED || r->data == SCAN_ERROR || r->data == SCAN_SILENT ? TH_WARN : TH_SECONDARY), 0);
+  lv_obj_set_style_opa(s_read, r->busy ? LV_OPA_50 : LV_OPA_COVER, 0);
+}
+
 static void update_module(const scan_result_t *r)
 {
+  if (s_read != NULL)
+  {
+    update_read(r);
+  }
   const scan_module_t *m = &r->m[s_module];
   const count_t c = count(m, s_module);
   const uint8_t addr = SCAN_ADDR[s_module];
@@ -268,7 +316,7 @@ static void update_module(const scan_result_t *r)
   }
   label_put(s_title, m->clear_failed ? tr(s_lang, T_CLEAR_FAILED) : t, &inter_20, 152, 72, LEFT);
   lv_obj_set_style_text_color(s_title, theme(m->clear_failed ? TH_CRIT : TH_SECONDARY), 0);
-  lv_obj_set_hidden(s_button, !r->busy && m->n == 0);
+  lv_obj_set_hidden(s_button, r->reading || (!r->busy && m->n == 0));
   if (r->busy && !r->clearing)
   {
     snprintf(t, sizeof(t), "%d/%d", r->current + 1, SCAN_MODULES);

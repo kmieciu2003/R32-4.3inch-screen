@@ -13,6 +13,7 @@ const mlg_field_t LOG_FIELDS[LOG_N] = {
     {"DSG temp 2", "C", 0}, {"DSG temp 3", "C", 0}, {"Shaft 1", "rpm", 0}, {"Shaft 2", "rpm", 0}, {"Throttle", "%", 1}, {"Ignition", "deg", 1},
     {"Exhaust 1", "C", 0}, {"Exhaust 2", "C", 0}, {"Air pressure", "mbar", 0}, {"Tank", "l", 0},
     {"Fuel rate", "l/h", 1}, {"Fuel per 100 km", "l", 1}, {"0-100", "s", 1},
+    {"Clutch slip", "rpm", 0},
 };
 
 log_act_t log_step(log_logic_t *l, bool card, bool write_ok, uint64_t free_kb)
@@ -53,7 +54,7 @@ const char RAW_HEADER[] = "czas,modul,grupa,trojki f/a/b\n";
 
 int log_raw_line(char out[RAW_LINE_MAX], const r32_raw_t *r, uint32_t t0)
 {
-  static const char *const NAME[R32_CHANNELS] = {"silnik", "zegary", "DSG"};
+  static const char *const NAME[R32_CHANNELS + 1] = {"silnik", "zegary", "DSG", "Haldex"};
   const uint32_t t = r->t - t0;
   int n = snprintf(out, RAW_LINE_MAX, "%lu.%03lu,%s,%d", (unsigned long)(t / 1000), (unsigned long)(t % 1000), NAME[r->ch], r->group);
   for (int i = 0; i + 2 < r->len; i += 3)
@@ -67,7 +68,7 @@ int log_raw_line(char out[RAW_LINE_MAX], const r32_raw_t *r, uint32_t t0)
 
 void log_row(const car_t *c, const bool up[R32_CHANNELS], uint32_t now, float out[LOG_N])
 {
-  // Kolejność jak w LOG_FIELDS: 12 pól, LAUNCH, 3 stany połączeń, 16 pól, 3 wartości wyliczane.
+  // Kolejność jak w LOG_FIELDS: 12 pól, LAUNCH, 3 stany połączeń, 16 pól, 3 wartości wyliczane, poślizg.
   static const uint8_t FIRST[12] = {F_RPM, F_SPEED, F_COOLANT, F_OIL, F_DSG, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_GEAR, F_LEVER, F_BRAKE};
   static const uint8_t MORE[16] = {F_GEAR_REQ, F_GEAR_NEXT, F_MAF, F_INJ, F_TRIM1, F_TRIM2, F_DSG2, F_DSG3,
                                    F_SHAFT1, F_SHAFT2, F_THROTTLE, F_IGN, F_EGT1, F_EGT2, F_BARO, F_TANK};
@@ -86,6 +87,7 @@ void log_row(const car_t *c, const bool up[R32_CHANNELS], uint32_t now, float ou
     const float v = car_value(c, DERIVED[i], now);
     out[32 + i] = isnan(v) ? 0 : v;
   }
+  car_get(c, F_SLIP, now, &out[35]);
   out[12] = car_launch_ready(c, now);
   for (int i = 0; i < R32_CHANNELS; i++)
   {

@@ -4,6 +4,9 @@
 
 #define ENGINE 0x01
 #define ABS 0x03
+#define HALDEX 6  // indeks w SCAN_ADDR
+#define DATA_LAST 255
+#define DROPS_MAX 3  // tyle razy grupa może zerwać kanał
 #define OUR_RX 0x304
 #define PAUSE_MAX_MS 3000
 #define REOPEN_MS 1000
@@ -86,9 +89,30 @@ bool scan_clear(scan_t *s, int module)
   return true;
 }
 
+bool scan_data(scan_t *s)
+{
+  if (!begin(s, HALDEX, false))
+  {
+    return false;
+  }
+  s->res.reading = true;
+  s->res.data = SCAN_WAIT;
+  s->res.group = 1;
+  s->res.groups = 0;
+  s->drops = 0;
+  return true;
+}
+
 // Koniec pracy z modułem: wynik i zamknięcie kanału.
 static void finish(scan_t *s, scan_state_t st)
 {
+  if (s->res.reading)
+  {
+    s->res.data = st;
+    tp20_close(&s->tp);
+    enter(s, PH_CLOSE);
+    return;
+  }
   scan_module_t *m = cur(s);
   const bool failed = s->res.clearing && (!s->cleared || s->refused);
   if (st != SCAN_OK)
@@ -112,19 +136,35 @@ static bool standing(const scan_t *s, uint32_t now)
   return r32_speed(s->r, now, SPEED_AGE_MS, &v) && v <= STANDING_KMH;
 }
 
-static uint8_t query(scan_stage_t st, uint8_t q[4])
+static uint8_t query(const scan_t *s, uint8_t q[4])
 {
+  if (s->stage == ST_DATA)
+  {
+    q[0] = 0x21;
+    q[1] = (uint8_t)s->res.group;
+    return 2;
+  }
   static const uint8_t Q[4][4] = {{0x10, 0x89}, {0x14, 0xFF, 0x00}, {0x18, 0x02, 0xFF, 0x00}, {0x18, 0x00, 0xFF, 0x00}};
   static const uint8_t N[4] = {2, 3, 4, 4};
-  memcpy(q, Q[st], 4);
-  return N[st];
+  memcpy(q, Q[s->stage], 4);
+  return N[s->stage];
+}
+
+static void next_group(scan_t *s)
+{
+  if (s->res.group == DATA_LAST)
+  {
+    finish(s, SCAN_OK);
+    return;
+  }
+  s->res.group++;
 }
 
 // Odpowiedź na bieżące zapytanie (bez „zajęty").
-static void answered(scan_t *s, const uint8_t *resp, int len)
+static void answered(scan_t *s, const uint8_t *resp, int len, uint32_t now)
 {
   uint8_t q[4];
-  query(s->stage, q);
+  query(s, q);
   const kwp_status_t st = kwp_classify(resp, len, q[0]);
   switch (s->stage)
   {
@@ -134,7 +174,15 @@ static void answered(scan_t *s, const uint8_t *resp, int len)
       finish(s, SCAN_ERROR);
       return;
     }
-    s->stage = s->res.clearing ? ST_CLEAR : ST_READ;
+    s->stage = s->res.reading ? ST_DATA : s->res.clearing ? ST_CLEAR : ST_READ;
+    return;
+  case ST_DATA:
+    if (st == KWP_OK && len > 2)
+    {
+      s->res.groups++;
+      r32_raw(s->r, RAW_HALDEX, resp, len, now);
+    }
+    next_group(s);  // odmowa: takiej grupy nie ma
     return;
   case ST_CLEAR:
     s->cleared = true;
@@ -163,12 +211,12 @@ static void answered(scan_t *s, const uint8_t *resp, int len)
 }
 
 // Silnik: zapytania idą w jego otwartym kanale, który dalej czyta wartości.
-static void talk_engine(scan_t *s)
+static void talk_engine(scan_t *s, uint32_t now)
 {
   if (!s->asked)
   {
     uint8_t q[4];
-    const uint8_t n = query(s->stage, q);
+    const uint8_t n = query(s, q);
     s->asked = r32_engine_ask(s->r, q, n);
     return;
   }
@@ -185,7 +233,7 @@ static void talk_engine(scan_t *s)
     finish(s, r32_up(s->r, R32_ENGINE) ? SCAN_ERROR : SCAN_SILENT);
     return;
   }
-  answered(s, resp, len);
+  answered(s, resp, len, now);
 }
 
 static void talk(scan_t *s, uint32_t now)
@@ -206,7 +254,7 @@ static void talk(scan_t *s, uint32_t now)
       return;
     }
     s->busy = 0;
-    answered(s, resp, len);
+    answered(s, resp, len, now);
     if (s->phase != PH_TALK)
     {
       return;
@@ -215,7 +263,7 @@ static void talk(scan_t *s, uint32_t now)
   if (!s->asked && after(now, s->at))
   {
     uint8_t q[4];
-    const uint8_t n = query(s->stage, q);
+    const uint8_t n = query(s, q);
     s->asked = tp20_request(&s->tp, q, n, now);
   }
 }
@@ -223,7 +271,7 @@ static void talk(scan_t *s, uint32_t now)
 static void step(scan_t *s, uint32_t now)
 {
   const bool engine = addr(s) == ENGINE;
-  if (addr(s) == ABS && (s->phase == PH_BEGIN || s->phase == PH_OPEN || s->phase == PH_TALK || s->phase == PH_REOPEN) &&
+  if ((addr(s) == ABS || s->res.reading) && (s->phase == PH_BEGIN || s->phase == PH_OPEN || s->phase == PH_TALK || s->phase == PH_REOPEN) &&
       !standing(s, now))
   {
     finish(s, SCAN_SKIPPED);
@@ -281,7 +329,20 @@ static void step(scan_t *s, uint32_t now)
   case PH_TALK:
     if (engine)
     {
-      talk_engine(s);
+      talk_engine(s, now);
+    }
+    else if (s->tp.state == TP20_FAILED && s->stage == ST_DATA && s->drops < DROPS_MAX)
+    {
+      s->drops++;  // ta grupa zrywa kanał: dalej od następnej, w nowym
+      next_group(s);
+      if (s->phase == PH_TALK)
+      {
+        tp20_close(&s->tp);
+        s->stage = ST_SESSION;
+        s->asked = s->reopened = false;
+        s->busy = 0;
+        enter(s, PH_REOPEN);
+      }
     }
     else if (s->tp.state == TP20_FAILED)
     {
@@ -297,13 +358,13 @@ static void step(scan_t *s, uint32_t now)
     {
       return;
     }
-    if (!s->res.clearing && s->res.current + 1 < SCAN_MODULES)
+    if (!s->res.clearing && !s->res.reading && s->res.current + 1 < SCAN_MODULES)
     {
       s->res.current++;
       enter(s, PH_BEGIN);
       return;
     }
-    s->res.busy = s->res.clearing = false;
+    s->res.busy = s->res.clearing = s->res.reading = false;
     enter(s, PH_IDLE);
     r32_pause_aux(s->r, false);
     return;

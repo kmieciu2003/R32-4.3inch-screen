@@ -14,6 +14,7 @@ typedef struct {
   int busy_group, busy_left;  // 7F 21 21 tyle razy na tę grupę
   int busy_dtc;               // 7F 18 21 tyle razy
   int reject_group;           // 7F 21 12
+  int mute_group;             // na tę nie odpowiada wcale
   bool sae;                   // zna tylko 18 00 (silnik)
   int parts;                  // odpowiedź na błędy w tylu wiadomościach (bit 15)
   bool refuse_clear, silent_clear;
@@ -30,7 +31,7 @@ static struct { uint32_t t; tp20_frame_t f; } s_due[256];
 static int s_due_n;
 static sim_t s_sim[SIMS];
 static int s_kmh;
-static uint8_t s_oil;
+static uint8_t s_oil, s_shaft[3];  // grupa 8 DSG: silnik, wałek 1, wałek 2, po 32 obr
 static char s_lever[2], s_lever0[2], s_target, s_fis;
 static struct { float v; int n; uint32_t t; } s_val[F_COUNT];
 static uint32_t s_now;
@@ -60,6 +61,7 @@ static void sim_reset(void)
   s_now = 0;
   s_kmh = 50;
   s_oil = 140;
+  s_shaft[0] = 19; s_shaft[1] = 18; s_shaft[2] = 17;
   memcpy(s_lever, " D", 2); memcpy(s_lever0, " D", 2);
   s_target = '3'; s_fis = 'D';
 }
@@ -99,7 +101,7 @@ static void group_answer(sim_t *s, uint32_t now, uint8_t g)
   case 0x0103: SAY(0x61, 3, 0x01, 200, 15, 0x19, 43, 2, 0x21, 255, 51, 0x1B, 75, 135); break;        // 20 %, 5,25 st.
   case 0x0170: SAY(0x61, 112, 0x05, 50, 144, 0x05, 50, 145, 0x25, 0, 0, 0x25, 0, 0); break;          // 220 i 225 °C
   case 0x0171: SAY(0x61, 113, 0x01, 200, 15, 0x21, 133, 19, 0x21, 255, 0, 0x12, 125, 196); break;    // 980 mbar
-  case 0x0208: SAY(0x61, 8, 0x01, 160, 19, 0x01, 160, 18, 0x01, 160, 17, 0x01, 80, 0); break;        // 576 i 544 obr
+  case 0x0208: SAY(0x61, 8, 0x01, 160, s_shaft[0], 0x01, 160, s_shaft[1], 0x01, 160, s_shaft[2], 0x01, 80, 0); break;        // 576 i 544 obr
   case 0x0104: SAY(0x61, 4, 0x01, 200, 15, 0x15, 70, 189, 0x05, 10, 179, 0x05, 10, 133); break;     // 13,23 V, 33 °C
   case 0x0105: SAY(0x61, 5, 0x01, 200, 15, 0x21, 133, 20, 0x07, 100, (uint8_t)s_kmh, 0x25, 0, 5); break;
   case 0x0142: SAY(0x61, 66, 0x25, 0, 0, 0x10, 3, 3, 0x25, 0, 0, 0x25, 0, 0); break;                // hamulec 3
@@ -109,7 +111,12 @@ static void group_answer(sim_t *s, uint32_t now, uint8_t g)
   case 0x0214: SAY(0x61, 20, 0x11, ' ', (uint8_t)s_target, 0x11, ' ', '4', 0x11, ' ', '3'); break;
   case 0x0202: SAY(0x61, 2, 0x11, (uint8_t)s_lever0[0], (uint8_t)s_lever0[1], 0x11, (uint8_t)s_lever[0],
                    (uint8_t)s_lever[1], 0x25, 0, 0, 0x11, ' ', (uint8_t)s_fis); break;
-  default: SAY(0x7F, 0x21, 0x12);
+  case 0x0A01: SAY(0x61, 1, 0x05, 10, 130, 0x06, 100, 135, 0x25, 0, 0, 0x25, 0, 0); break;
+  case 0x0A7D: SAY(0x61, 125, 0x25, 0, 1, 0x25, 0, 1, 0x25, 0, 1, 0x25, 0, 1); break;
+  case 0x0AFF: SAY(0x61, 255, 0x01, 1, 1); break;
+  default:
+    if (s->mute_group == g) break;
+    SAY(0x7F, 0x21, 0x12);
   }
 }
 

@@ -55,10 +55,17 @@ static bool locked(bool scan, int module)
 }
 bool app_scan(void) { return locked(true, 0); }
 bool app_clear(int module) { return locked(false, module); }
+bool app_haldex(void)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool ok = sim_haldex(app_now());
+  xSemaphoreGive(s_lock);
+  return ok;
+}
 bool app_take_raw(r32_raw_t *raw) { (void)raw; return false; }
 unsigned app_raw_lost(void) { return 0; }
 #else
-static atomic_bool s_scan;
+static atomic_bool s_scan, s_haldex;
 static atomic_int s_clear = -1;
 #define RAW_QUEUE 128  // kilka sekund odczytów, gdy karta się zatnie
 static QueueHandle_t s_raw;
@@ -95,6 +102,13 @@ bool app_clear(int module)
   return true;
 }
 
+bool app_haldex(void)
+{
+  s_haldex = true;
+  return true;
+}
+
+bool app_take_haldex(void) { return atomic_exchange(&s_haldex, false); }
 bool app_take_scan(void) { return atomic_exchange(&s_scan, false); }
 int app_take_clear(void) { return atomic_exchange(&s_clear, -1); }
 

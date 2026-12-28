@@ -24,12 +24,15 @@ typedef struct {
 
 typedef struct {
   bool busy, clearing;
+  bool reading;       // jednorazowy odczyt danych Haldexa
+  scan_state_t data;  // jego wynik; SCAN_SKIPPED: auto ruszyło albo brak prędkości
+  int group, groups;  // bieżąca grupa i ile odpowiedziało
   int current;
   scan_module_t m[SCAN_MODULES];
 } scan_result_t;
 
 typedef enum { PH_IDLE, PH_PAUSE, PH_BEGIN, PH_OPEN, PH_TALK, PH_REOPEN, PH_CLOSE } scan_phase_t;
-typedef enum { ST_SESSION, ST_CLEAR, ST_READ, ST_READ_SAE } scan_stage_t;
+typedef enum { ST_SESSION, ST_CLEAR, ST_READ, ST_READ_SAE, ST_DATA } scan_stage_t;
 
 typedef struct {
   r32_t *r;
@@ -40,12 +43,15 @@ typedef struct {
   scan_stage_t stage;
   bool timed, reopened, asked, cleared, refused;
   uint32_t at;
-  int busy;
+  int busy, drops;
 } scan_t;
 
 void scan_init(scan_t *s, r32_t *r);
 bool scan_start(scan_t *s);             // false, gdy coś trwa
 bool scan_clear(scan_t *s, int module);  // indeks w SCAN_ADDR
+// Wszystkie bloki pomiarowe Haldexa po kolei (21 01..FF) przez r32_t.raw. Tylko na postoju, jak ABS: nie wiadomo,
+// czy sesja diagnostyczna nie wyłącza napędu tylnej osi. Pamięci błędów ani wyniku skanu nie rusza.
+bool scan_data(scan_t *s);
 void scan_link_down(scan_t *s);          // CAN nie nadaje: bieżący moduł to błąd
 void scan_rx(scan_t *s, const tp20_frame_t *f, uint32_t now);
 bool scan_poll(scan_t *s, uint32_t now, tp20_frame_t *out);

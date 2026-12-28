@@ -96,7 +96,7 @@ static void every_known_value_is_logged(void)
     for (int k = 0; k < i; k++) CHECK(strcmp(LOG_FIELDS[i].name, LOG_FIELDS[k].name) != 0);
   }
   CHECK(logged("Gear requested", v) == 100 + F_GEAR_REQ && logged("Air flow", v) == 100 + F_MAF && logged("Ignition", v) == 100 + F_IGN);
-  CHECK(logged("0-100", v) == 6.5f && fabsf(logged("Fuel rate", v) - 0.3287f * (100 + F_MAF)) < 0.1f && logged("Fuel per 100 km", v) > 0);
+  CHECK(logged("Clutch slip", v) == 100 + F_SLIP && logged("0-100", v) == 6.5f && fabsf(logged("Fuel rate", v) - 0.3287f * (100 + F_MAF)) < 0.1f && logged("Fuel per 100 km", v) > 0);
   CHECK(mlg_header_size(LOG_N, "R32 0123456789012345678901234567") <= 4096);  // bufor w log_task.c
 }
 static void raw_lines_look_like_the_picans(void)
@@ -109,6 +109,10 @@ static void raw_lines_look_like_the_picans(void)
   memset(b.d, 255, RAW_BYTES);
   b.t = 4000000000u;
   n = log_raw_line(t, &b, 0);  // najdłuższy możliwy mieści się cały
+  const r32_raw_t h = {.ch = RAW_HALDEX, .group = 2, .len = 3, .d = {5, 10, 130}};
+  char u[RAW_LINE_MAX];
+  log_raw_line(u, &h, 0);
+  CHECK(strcmp(u, "0.000,Haldex,2,05/10/130\n") == 0);
   CHECK(n == (int)strlen(t) && t[n - 1] == '\n' && strstr(t, ",zegary,113,FF/255/255;") != NULL);
 }
 static void launch_is_logged(void)

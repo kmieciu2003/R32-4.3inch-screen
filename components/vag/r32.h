@@ -12,6 +12,7 @@
 
 typedef enum { F_RPM, F_SPEED, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_BRAKE, F_OIL, F_OUTSIDE, F_DSG, F_LEVER, F_GEAR, F_GEAR_REQ,
   F_MAF, F_INJ, F_TRIM1, F_TRIM2,  // g/s, ms, % korekty mieszanki obu rzędów
+  F_SLIP,  // obr/min: silnik minus wałek załączonego biegu, z jednej odpowiedzi DSG
   // Tylko do logu (w aucie jeszcze niepotwierdzone poza temperaturami i obrotami wałków):
   F_GEAR_NEXT, F_DSG2, F_DSG3, F_SHAFT1, F_SHAFT2, F_THROTTLE, F_IGN, F_EGT1, F_EGT2, F_BARO, F_TANK, F_COUNT } r32_field_t;
 enum { LEVER_P, LEVER_R, LEVER_N, LEVER_D, LEVER_S, LEVER_M };  // F_LEVER; "TT" (Tiptronic) = LEVER_M
@@ -25,6 +26,7 @@ typedef struct { uint32_t t; uint8_t ch, group, len, d[RAW_BYTES]; } r32_raw_t;
 typedef void (*r32_raw_fn)(void *ctx, const r32_raw_t *raw);
 
 enum { R32_ENGINE, R32_CLUSTER, R32_DSG, R32_CHANNELS };
+#define RAW_HALDEX R32_CHANNELS  // r32_raw_t.ch z jednorazowego odczytu (scan.h)
 
 typedef struct {
   tp20_t tp;
@@ -57,6 +59,7 @@ typedef struct {
   uint32_t speed_at, rpm_at;
   char shown[3], target[3];
   int gear_hold;
+  float gear;            // ostatni podany F_GEAR; 0 - żaden
   r32_ask_t ask;
   bool ask_timed;
   uint32_t ask_deadline;
@@ -65,6 +68,8 @@ typedef struct {
   int ask_len;
 } r32_t;
 
+// Oddaje odpowiedź 61 gg do r32_t.raw, jeśli jest ustawione.
+void r32_raw(const r32_t *r, uint8_t ch, const uint8_t *resp, int len, uint32_t now);
 void r32_init(r32_t *r, r32_value_fn cb, void *ctx);
 void r32_want(r32_t *r, uint32_t visible, bool log_all);  // visible: bity 1u << r32_field_t
 void r32_pause_aux(r32_t *r, bool on);                    // zamyka zegary i DSG na czas skanu błędów
