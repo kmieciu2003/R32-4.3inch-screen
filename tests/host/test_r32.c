@@ -1,0 +1,238 @@
+#include "sim_modules.h"
+
+#define BIT(f) (1u << (f))
+#define ALL ((1u << F_COUNT) - 1)
+static r32_t s_r;
+
+static void reset(uint32_t visible, bool log_all)
+{
+  sim_reset();
+  r32_init(&s_r, on_value, NULL);
+  r32_want(&s_r, visible, log_all);
+}
+
+static void run(uint32_t ms)
+{
+  for (const uint32_t end = s_now + ms; s_now != end; s_now++)
+  {
+    tp20_frame_t f;
+    while (arrived(s_now, &f)) r32_rx(&s_r, &f, s_now);
+    while (r32_poll(&s_r, s_now, &f)) sent(s_now, &f);
+  }
+}
+
+static bool val(r32_field_t f, float v) { return s_val[f].n > 0 && fabsf(s_val[f].v - v) < 0.02f; }
+
+static void all_fields_arrive_when_logging(void)
+{
+  reset(0, true);
+  run(5000);
+  CHECK(val(F_RPM, 600) && val(F_COOLANT, 79) && val(F_SPEED, 50) && val(F_VOLT, 13.23f) && val(F_INTAKE, 33));
+  CHECK(val(F_LOAD, 42) && val(F_BRAKE, 3) && val(F_OIL, 80) && val(F_OUTSIDE, 12) && val(F_DSG, 85));
+  CHECK(val(F_LEVER, LEVER_D) && val(F_GEAR, 3));
+}
+
+static void unwanted_channels_are_closed(void)
+{
+  reset(BIT(F_RPM), false);
+  run(3000);
+  CHECK(r32_aux_closed(&s_r));
+  CHECK(setups(0x02, NULL, 9) == 0 && setups(0x07, NULL, 9) == 0 && setups(0x01, NULL, 9) == 1);
+  r32_want(&s_r, BIT(F_OIL) | BIT(F_DSG), false);
+  run(2000);
+  CHECK(!r32_aux_closed(&s_r) && val(F_OIL, 80) && val(F_DSG, 85));
+  r32_want(&s_r, BIT(F_RPM), false);
+  run(200);
+  CHECK(r32_aux_closed(&s_r) && !sim(0x02)->open && !sim(0x07)->open);
+}
+
+static void only_needed_groups_are_read(void)
+{
+  reset(BIT(F_RPM) | BIT(F_OIL) | BIT(F_DSG), false);
+  run(5000);
+  CHECK(count_group(1, 4) == 0 && count_group(1, 2) == 0 && count_group(1, 66) == 0);
+  CHECK(count_group(1, 5) > 5);
+  CHECK(count_group(7, 2) == 0 && count_group(7, 3) >= 12 && count_group(7, 3) <= 17);
+  CHECK(count_group(2, 20) == 0 && count_group(2, 19) >= 12 && count_group(2, 19) <= 17);
+}
+
+static void rpm_is_read_twice_as_often_as_speed(void)
+{
+  reset(ALL, false);
+  run(5000);
+  const int one = count_group(1, 1), five = count_group(1, 5);
+  CHECK(one >= 2 * five - 2 && one <= 2 * five + 2);
+}
+
+static void brake_is_read_every_round_for_launch(void)
+{
+  reset(BIT(F_BRAKE), false);
+  run(5000);
+  CHECK(count_group(1, 66) >= count_group(1, 5) - 1);
+  reset(0, true);
+  run(5000);
+  CHECK(count_group(1, 66) > 0 && count_group(1, 66) < count_group(1, 5) / 3);
+}
+
+static void the_gear_stays_quick_next_to_the_temperature(void)
+{
+  reset(BIT(F_LEVER) | BIT(F_GEAR) | BIT(F_DSG), false);
+  run(5000);
+  const int a = count_group(2, 20), b = count_group(2, 2), t = count_group(2, 19);
+  CHECK(a >= 2 * t - 2 && b >= 2 * t - 2 && t > 5);
+}
+
+static void lever_tt_is_m(void)
+{
+  reset(BIT(F_LEVER) | BIT(F_GEAR), false);
+  memcpy(s_lever, "TT", 2);
+  s_fis = '3';
+  run(2000);
+  CHECK(val(F_LEVER, LEVER_M) && val(F_GEAR, 3));
+  memcpy(s_lever0, "PL", 2);  // stuknięcie +: tylko pole [0]
+  run(500);
+  CHECK(val(F_LEVER, LEVER_M));
+  static const struct { char c; int v; } L[] = {{'P', LEVER_P}, {'R', LEVER_R}, {'N', LEVER_N}, {'D', LEVER_D}, {'S', LEVER_S}};
+  for (int i = 0; i < 5; i++)
+  {
+    s_lever[0] = ' '; s_lever[1] = L[i].c;
+    run(500);
+    CHECK(val(F_LEVER, L[i].v));
+  }
+}
+
+static void refused_channel_is_retried(void)
+{
+  reset(BIT(F_RPM), false);
+  sim(0x01)->refuse = true;
+  run(5000);
+  CHECK(s_val[F_RPM].n == 0 && !r32_up(&s_r, R32_ENGINE));
+  uint32_t t[9];
+  const int n = setups(0x01, t, 9);
+  CHECK(n >= 2 && n <= 4);
+  for (int i = 1; i < n; i++) CHECK(t[i] - t[i - 1] >= 2000);
+  sim(0x01)->refuse = false;
+  run(2500);
+  CHECK(s_val[F_RPM].n > 0 && r32_up(&s_r, R32_ENGINE));
+}
+
+static void a_silent_cluster_does_not_stop_the_engine(void)
+{
+  reset(ALL, false);
+  sim(0x07)->silent = true;
+  run(10000);
+  CHECK(s_val[F_RPM].n > 100 && s_val[F_OIL].n == 0 && s_val[F_DSG].n > 0);
+  CHECK(!r32_up(&s_r, R32_CLUSTER) && r32_up(&s_r, R32_DSG));
+}
+
+static void speed_has_an_age(void)
+{
+  reset(0, false);
+  float v = -1;
+  CHECK(!r32_speed(&s_r, s_now, 500, &v));
+  run(2000);
+  CHECK(r32_speed(&s_r, s_now, 500, &v) && v == 50);
+  sim(0x01)->silent = true;
+  run(600);
+  CHECK(!r32_speed(&s_r, s_now, 500, &v));
+}
+
+static void a_busy_or_missing_group_keeps_the_channel(void)
+{
+  reset(ALL, false);
+  sim(0x01)->busy_group = 1; sim(0x01)->busy_left = 2; sim(0x01)->reject_group = 4;
+  run(5000);
+  uint32_t t[9];
+  uint8_t g[9];
+  requests(0x01, g, t, 9);
+  CHECK(g[0] == 1 && g[1] == 1 && g[2] == 1 && t[1] - t[0] >= 300 && t[2] - t[1] >= 300);
+  CHECK(setups(0x01, NULL, 9) == 1 && val(F_LOAD, 42) && s_val[F_VOLT].n == 0);
+}
+
+static void engine_ask_does_not_stop_polling(void)
+{
+  reset(BIT(F_RPM), false);
+  run(1000);
+  const uint8_t q[] = {0x18, 0x02, 0xFF, 0x00};
+  const uint8_t *resp; int len; bool failed;
+  CHECK(!r32_engine_answer(&s_r, &resp, &len, &failed));
+  CHECK(r32_engine_ask(&s_r, q, 4) && !r32_engine_ask(&s_r, q, 4));
+  run(300);
+  CHECK(r32_engine_answer(&s_r, &resp, &len, &failed) && !failed && len == 3 && resp[0] == 0x7F && resp[2] == 0x12);
+  CHECK(!r32_engine_answer(&s_r, &resp, &len, &failed));
+  const int n = s_val[F_RPM].n;
+  run(500);
+  CHECK(s_val[F_RPM].n > n && setups(0x01, NULL, 9) == 1);
+}
+
+static void engine_ask_fails_when_the_engine_is_gone(void)
+{
+  reset(0, false);
+  sim(0x01)->silent = true;
+  const uint8_t q[] = {0x18, 0x02, 0xFF, 0x00};
+  const uint8_t *resp; int len; bool failed = false;
+  CHECK(r32_engine_ask(&s_r, q, 4));
+  run(4000);
+  CHECK(r32_engine_answer(&s_r, &resp, &len, &failed) && failed);
+}
+
+static void paused_aux_channels_close_and_come_back(void)
+{
+  reset(ALL, false);
+  run(1500);
+  r32_pause_aux(&s_r, true);
+  run(100);
+  CHECK(r32_aux_closed(&s_r) && !sim(0x02)->open && !sim(0x07)->open);
+  const int oil = s_val[F_OIL].n, rpm = s_val[F_RPM].n;
+  run(3000);
+  CHECK(s_val[F_OIL].n == oil && s_val[F_RPM].n > rpm);
+  r32_pause_aux(&s_r, false);
+  run(1500);
+  CHECK(s_val[F_OIL].n > oil);
+}
+
+static void the_gear_is_the_one_engaged(void)
+{
+  int hold = 0;
+  CHECK(r32_gear(" 3", " 4", 3000, 70, &hold) == 3);   // M: jak na FIS
+  CHECK(r32_gear(" D", " 4", 3010, 70, &hold) == 4);   // D: 3010/70 = 43
+  CHECK(r32_gear(" D", " 5", 3300, 70, &hold) == 4);   // zmiana biegu: ostatni pewny
+  CHECK(r32_gear(" D", " 2", 0, 0, &hold) == 2);       // postój: bieg zadany
+  CHECK(r32_gear(" R", " R", 0, 0, &hold) == -1);
+  CHECK(r32_gear(" P", " N", 0, 0, &hold) == 0);
+  CHECK(isnan(r32_gear("", "", 0, 0, &hold)));
+}
+
+static void nothing_but_session_and_groups_is_sent(void)
+{
+  reset(ALL, true);
+  run(8000);
+  for (int i = 0; i < s_log_n; i++)
+  {
+    const tp20_frame_t *f = &s_log[i].f;
+    if (f->id == 0x200) { CHECK(f->d[0] == 0x01 || f->d[0] == 0x02 || f->d[0] == 0x07); continue; }
+    if ((f->d[0] & 0xF0) <= 0x30) CHECK(f->d[3] == 0x10 || f->d[3] == 0x21);
+  }
+}
+
+int main(void)
+{
+  RUN(all_fields_arrive_when_logging);
+  RUN(unwanted_channels_are_closed);
+  RUN(only_needed_groups_are_read);
+  RUN(rpm_is_read_twice_as_often_as_speed);
+  RUN(brake_is_read_every_round_for_launch);
+  RUN(the_gear_stays_quick_next_to_the_temperature);
+  RUN(lever_tt_is_m);
+  RUN(refused_channel_is_retried);
+  RUN(a_silent_cluster_does_not_stop_the_engine);
+  RUN(speed_has_an_age);
+  RUN(a_busy_or_missing_group_keeps_the_channel);
+  RUN(engine_ask_does_not_stop_polling);
+  RUN(engine_ask_fails_when_the_engine_is_gone);
+  RUN(paused_aux_channels_close_and_come_back);
+  RUN(the_gear_is_the_one_engaged);
+  RUN(nothing_but_session_and_groups_is_sent);
+  printf("%d failed\n", s_failed);
+  return s_failed != 0;
+}

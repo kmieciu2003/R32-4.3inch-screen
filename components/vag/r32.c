@@ -1,0 +1,444 @@
+// Based on nDash, Copyright (c) 2026 Light-r4y, MIT License
+#include "r32.h"
+
+#include <math.h>
+#include <string.h>
+
+#define RETRY_MS 2000
+#define BUSY_WAIT_MS 300
+#define BUSY_MAX 10
+#define AUX_EVERY_MS 300      // wolne grupy zegarów i DSG; podtrzymuje też kanał (zamyka się po ~1 s ciszy)
+#define SLOW_EVERY 3          // wolna grupa silnika co tyle obiegów
+#define ASK_TIMEOUT_MS 3500
+
+#define BIT(f) (1u << (f))
+#define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR))
+
+static const struct { uint8_t module; uint16_t our_rx; } CHANNELS[R32_CHANNELS] = {{0x01, 0x300}, {0x07, 0x303}, {0x02, 0x302}};
+
+// Grupa [pole] -> wartość (README PiCAN, „Używane pola"); dźwignia i bieg osobno w publish().
+static const struct { uint8_t ch, group, field, out; } FIELDS[] = {
+    {R32_ENGINE, 1, 0, F_RPM},    {R32_ENGINE, 1, 1, F_COOLANT}, {R32_ENGINE, 5, 2, F_SPEED},
+    {R32_ENGINE, 4, 1, F_VOLT},   {R32_ENGINE, 4, 3, F_INTAKE},  {R32_ENGINE, 2, 1, F_LOAD},
+    {R32_ENGINE, 66, 1, F_BRAKE}, {R32_CLUSTER, 3, 2, F_OIL},    {R32_CLUSTER, 2, 3, F_OUTSIDE},
+    {R32_DSG, 19, 0, F_DSG},
+};
+
+static bool after(uint32_t now, uint32_t t) { return (int32_t)(now - t) >= 0; }
+
+static uint32_t wanted_bits(const r32_t *r) { return r->log_all ? BIT(F_COUNT) - 1 : r->visible; }
+
+void r32_want(r32_t *r, uint32_t visible, bool log_all)
+{
+  r->visible = visible;
+  r->log_all = log_all;
+  const uint32_t w = wanted_bits(r);
+  r->ch[R32_ENGINE].wanted = true;
+  r->ch[R32_CLUSTER].wanted = !r->paused && (w & (BIT(F_OIL) | BIT(F_OUTSIDE)));
+  r->ch[R32_DSG].wanted = !r->paused && (w & (GEAR_BITS | BIT(F_DSG)));
+}
+
+void r32_init(r32_t *r, r32_value_fn cb, void *ctx)
+{
+  memset(r, 0, sizeof(*r));
+  r->cb = cb;
+  r->ctx = ctx;
+  for (int i = 0; i < R32_CHANNELS; i++)
+  {
+    tp20_init(&r->ch[i].tp, CHANNELS[i].module, CHANNELS[i].our_rx);
+  }
+  r32_want(r, 0, false);
+}
+
+void r32_pause_aux(r32_t *r, bool on)
+{
+  r->paused = on;
+  r32_want(r, r->visible, r->log_all);
+}
+
+bool r32_aux_closed(const r32_t *r)
+{
+  for (int i = R32_CLUSTER; i <= R32_DSG; i++)
+  {
+    if (r->ch[i].active || r->ch[i].tp.txq_n > 0)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool r32_up(const r32_t *r, int channel) { return r->ch[channel].session; }
+
+bool r32_speed(const r32_t *r, uint32_t now, uint32_t max_age_ms, float *kmh)
+{
+  if (!r->has_speed || now - r->speed_at > max_age_ms)
+  {
+    return false;
+  }
+  *kmh = r->speed;
+  return true;
+}
+
+bool r32_engine_ask(r32_t *r, const uint8_t *q, uint8_t n)
+{
+  if (r->ask != ASK_NONE || n > sizeof(r->ask_q))
+  {
+    return false;
+  }
+  memcpy(r->ask_q, q, n);
+  r->ask_n = n;
+  r->ask_timed = false;
+  r->ask = ASK_PENDING;
+  return true;
+}
+
+bool r32_engine_answer(r32_t *r, const uint8_t **resp, int *len, bool *failed)
+{
+  if (r->ask != ASK_DONE && r->ask != ASK_FAILED)
+  {
+    return false;
+  }
+  *failed = r->ask == ASK_FAILED;
+  *resp = r->ask_resp;
+  *len = *failed ? 0 : r->ask_len;
+  r->ask = ASK_NONE;
+  return true;
+}
+
+void r32_rx(r32_t *r, const tp20_frame_t *f, uint32_t now)
+{
+  for (int i = 0; i < R32_CHANNELS; i++)
+  {
+    tp20_rx(&r->ch[i].tp, f, now);
+  }
+}
+
+// Silnik: 1, 1, 5, [66 dla LAUNCH na ekranie], a co SLOW_EVERY obiegów jedna wolna grupa.
+static uint8_t engine_group(const r32_t *r, r32_chan_t *c)
+{
+  const uint32_t w = wanted_bits(r);
+  const bool brake = r->visible & BIT(F_BRAKE);
+  uint8_t slow[3];
+  int n = 0;
+  if (w & (BIT(F_VOLT) | BIT(F_INTAKE))) slow[n++] = 4;
+  if (w & BIT(F_LOAD)) slow[n++] = 2;
+  if ((w & BIT(F_BRAKE)) && !brake) slow[n++] = 66;
+  const uint32_t fast = brake ? 4 : 3, round = fast * SLOW_EVERY + (n ? 1 : 0), k = c->turn % round;
+  if (k == round - 1 && n)
+  {
+    return slow[c->slow % n];
+  }
+  static const uint8_t FAST[4] = {1, 1, 5, 66};
+  return FAST[k % fast];
+}
+
+static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
+{
+  const uint32_t w = wanted_bits(r);
+  *paced = idx == R32_CLUSTER;
+  if (idx == R32_ENGINE)
+  {
+    return engine_group(r, c);
+  }
+  if (idx == R32_CLUSTER)
+  {
+    const bool oil = w & BIT(F_OIL), out = w & BIT(F_OUTSIDE);
+    return oil && (!out || c->turn % 2 == 0) ? 3 : 2;
+  }
+  if (!(w & GEAR_BITS))
+  {
+    *paced = true;
+    return 19;
+  }
+  if (!(w & BIT(F_DSG)))
+  {
+    return c->turn % 2 ? 2 : 20;
+  }
+  static const uint8_t DSG[5] = {20, 2, 20, 2, 19};
+  return DSG[c->turn % 5];
+}
+
+static void next_group(r32_chan_t *c)
+{
+  if (c->group == 4 || c->group == 2 || c->group == 66)
+  {
+    c->slow++;  // ma znaczenie tylko dla silnika
+  }
+  c->turn++;
+}
+
+static void dropped(r32_t *r, int idx, const char *why, uint32_t now)
+{
+  r32_chan_t *c = &r->ch[idx];
+  c->error = why;
+  c->errors++;
+  c->active = c->session = c->asked = false;
+  c->service = 0;
+  c->busy = 0;
+  c->retry_at = now + RETRY_MS;
+  if (idx == R32_ENGINE && r->ask == ASK_PENDING)
+  {
+    r->ask = ASK_FAILED;
+  }
+}
+
+static void give_up(r32_t *r, int idx, const char *why, uint32_t now)
+{
+  tp20_close(&r->ch[idx].tp);  // A8 wyjdzie z następnymi r32_poll
+  dropped(r, idx, why, now);
+}
+
+static float ratio_gear(float rpm, float speed)
+{
+  static const float RATIOS[6] = {130, 79, 54, 43, 32, 25.5f};  // obr/min na km/h, zmierzone w aucie
+  const float ratio = rpm / speed;
+  int best = 0;
+  for (int i = 1; i < 6; i++)
+  {
+    if (fabsf(ratio - RATIOS[i]) < fabsf(ratio - RATIOS[best]))
+    {
+      best = i;
+    }
+  }
+  return fabsf(ratio - RATIOS[best]) / RATIOS[best] < 0.08f ? best + 1 : 0;
+}
+
+static float gear_char(char ch)
+{
+  return ch >= '1' && ch <= '6' ? ch - '0' : ch == 'R' ? -1 : ch == 'N' || ch == 'P' ? 0 : NAN;
+}
+
+float r32_gear(const char *shown, const char *target, float rpm, float speed, int *hold)
+{
+  const char s = shown[0] && shown[1] ? shown[1] : 0, t = target[0] && target[1] ? target[1] : 0;
+  if (s >= '1' && s <= '6')
+  {
+    *hold = s - '0';  // M: FIS pokazuje załączony
+    return *hold;
+  }
+  if (speed > 8 && rpm > 0)
+  {
+    const float g = ratio_gear(rpm, speed);
+    if (g > 0)
+    {
+      *hold = (int)g;
+    }
+    if (*hold)
+    {
+      return *hold;
+    }
+  }
+  *hold = 0;
+  return gear_char(t);
+}
+
+static void field_text(const kwp_field_t *f, char out[3])
+{
+  const bool ok = f->f == 0x11 && f->a >= 32 && f->a < 127 && f->b >= 32 && f->b < 127;
+  out[0] = ok ? (char)f->a : 0;
+  out[1] = ok ? (char)f->b : 0;
+  out[2] = 0;
+}
+
+static int lever_code(const char t[3])
+{
+  if (t[0] == 'T' && t[1] == 'T')
+  {
+    return LEVER_M;
+  }
+  static const char CODES[] = "PRNDS";
+  const char *p = t[0] == ' ' && t[1] ? strchr(CODES, t[1]) : NULL;
+  return p ? (int)(p - CODES) : -1;
+}
+
+static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int len, uint32_t now)
+{
+  kwp_field_t f[4];
+  const int n = kwp_parse_group(resp, len, group, f, 4);
+  for (size_t i = 0; i < sizeof(FIELDS) / sizeof(FIELDS[0]); i++)
+  {
+    if (FIELDS[i].ch != idx || FIELDS[i].group != group || FIELDS[i].field >= n || !f[FIELDS[i].field].ok)
+    {
+      continue;
+    }
+    const float v = f[FIELDS[i].field].v;
+    if (FIELDS[i].out == F_RPM)
+    {
+      r->rpm = v;
+    }
+    if (FIELDS[i].out == F_SPEED)
+    {
+      r->speed = v;
+      r->speed_at = now;
+      r->has_speed = true;
+    }
+    r->cb(r->ctx, FIELDS[i].out, v);
+  }
+  if (idx != R32_DSG || (group != 20 && group != 2))
+  {
+    return;
+  }
+  if (group == 20 && n >= 1)
+  {
+    field_text(&f[0], r->target);
+  }
+  else if (group == 2 && n >= 4)
+  {
+    char lever[3];
+    field_text(&f[1], lever);
+    field_text(&f[3], r->shown);
+    const int code = lever_code(lever);
+    if (code >= 0)
+    {
+      r->cb(r->ctx, F_LEVER, (float)code);
+    }
+  }
+  const float g = r32_gear(r->shown, r->target, r->rpm, r->speed, &r->gear_hold);
+  if (!isnan(g))
+  {
+    r->cb(r->ctx, F_GEAR, g);
+  }
+}
+
+static void answered(r32_t *r, int idx, uint32_t now)
+{
+  r32_chan_t *c = &r->ch[idx];
+  int len = 0;
+  const uint8_t *resp = tp20_response(&c->tp, &len);
+  const uint8_t service = c->service;
+  const kwp_status_t st = kwp_classify(resp, len, service);
+  c->service = 0;
+  if (st == KWP_BUSY)
+  {
+    if (++c->busy > BUSY_MAX)
+    {
+      give_up(r, idx, "the module stays busy", now);
+      return;
+    }
+    c->next_at = now + BUSY_WAIT_MS;  // to samo jeszcze raz
+    return;
+  }
+  c->busy = 0;
+  if (c->asked)
+  {
+    c->asked = false;
+    if (r->ask == ASK_PENDING)
+    {
+      memcpy(r->ask_resp, resp, len);
+      r->ask_len = len;
+      r->ask = ASK_DONE;
+    }
+    return;
+  }
+  if (st == KWP_BAD || (st == KWP_REJECT && service == 0x10))
+  {
+    give_up(r, idx, st == KWP_BAD ? "a wrong answer" : "the module refused the session", now);
+    return;
+  }
+  if (service == 0x10)
+  {
+    c->session = true;
+    return;
+  }
+  if (st == KWP_OK)
+  {
+    c->reads++;
+    publish(r, idx, c->group, resp, len, now);
+  }
+  next_group(c);  // także po odmowie: takiej grupy nie ma, kanał zostaje
+}
+
+static void step(r32_t *r, int idx, uint32_t now)
+{
+  r32_chan_t *c = &r->ch[idx];
+  tp20_t *tp = &c->tp;
+  if (tp->state == TP20_FAILED && c->active)
+  {
+    dropped(r, idx, tp->error, now);
+  }
+  if (!c->wanted)
+  {
+    if (c->active)
+    {
+      tp20_close(tp);
+      c->active = c->session = false;
+      c->service = 0;
+      c->busy = 0;
+    }
+    return;
+  }
+  if (tp->state == TP20_FAILED || tp->state == TP20_CLOSED)
+  {
+    if (!c->active && (c->error == NULL || after(now, c->retry_at)) && tp->txq_n == 0)
+    {
+      tp20_open(tp, now);
+      c->active = true;
+      c->next_at = now;
+    }
+    return;
+  }
+  if (tp->state == TP20_DONE && c->service)
+  {
+    answered(r, idx, now);
+    if (!c->active)
+    {
+      return;
+    }
+  }
+  if ((tp->state != TP20_READY && tp->state != TP20_DONE) || !after(now, c->next_at))
+  {
+    return;
+  }
+  uint8_t q[5] = {0x10, 0x89}, n = 2;
+  bool paced = false, asked = false;
+  if (c->session && idx == R32_ENGINE && r->ask == ASK_PENDING)
+  {
+    n = r->ask_n;
+    memcpy(q, r->ask_q, n);
+    asked = true;
+  }
+  else if (c->session)
+  {
+    q[0] = 0x21;
+    q[1] = group_of(r, c, idx, &paced);
+  }
+  if (tp20_request(tp, q, n, now))
+  {
+    c->service = q[0];
+    c->asked = asked;
+    if (q[0] == 0x21)
+    {
+      c->group = q[1];
+    }
+    if (paced)
+    {
+      c->next_at = now + AUX_EVERY_MS;
+    }
+  }
+}
+
+bool r32_poll(r32_t *r, uint32_t now, tp20_frame_t *out)
+{
+  if (r->ask == ASK_PENDING)
+  {
+    if (!r->ask_timed)
+    {
+      r->ask_timed = true;
+      r->ask_deadline = now + ASK_TIMEOUT_MS;
+    }
+    else if (after(now, r->ask_deadline))
+    {
+      r->ask = ASK_FAILED;
+    }
+  }
+  for (int i = 0; i < R32_CHANNELS; i++)
+  {
+    step(r, i, now);
+    if (tp20_poll(&r->ch[i].tp, now, out))
+    {
+      return true;
+    }
+  }
+  return false;
+}
