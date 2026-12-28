@@ -99,6 +99,20 @@ static void launch_tells_the_first_thing_missing(void)
   car_show(&c, P_LAUNCH, LANG_EN, 1000, &s); CHECK(strcmp(s.text, "READY") == 0);
 }
 
+static void both_gears_are_shown_apart(void)
+{
+  memset(&c, 0, sizeof(c));
+  CHECK(is(P_GEAR, "—") && is(P_GEAR_REQ, "—"));
+  put(F_LEVER, LEVER_D); put(F_GEAR, 3); put(F_GEAR_REQ, 4);
+  CHECK(is(P_GEAR, "3") && s.valid && s.zone == Z_NONE && isnan(s.frac) && is(P_GEAR_REQ, "4") && is(P_LEVER, "D3"));
+  put(F_GEAR, -1); put(F_GEAR_REQ, -1);
+  CHECK(is(P_GEAR, "R") && is(P_GEAR_REQ, "R"));
+  put(F_GEAR, 0); put(F_GEAR_REQ, 0); put(F_LEVER, LEVER_N);
+  CHECK(is(P_GEAR, "N") && is(P_GEAR_REQ, "N"));
+  put(F_LEVER, LEVER_P);
+  CHECK(is(P_GEAR, "P") && is(P_GEAR_REQ, "P"));
+}
+
 static void a_param_asks_for_its_fields(void)
 {
   CHECK(param_fields(P_OIL) == 1u << F_OIL);
@@ -106,7 +120,8 @@ static void a_param_asks_for_its_fields(void)
   CHECK(param_fields(P_LAUNCH) == (1u << F_LEVER | 1u << F_SPEED | 1u << F_BRAKE | 1u << F_COOLANT | 1u << F_OIL | 1u << F_DSG));
   int n = 0;
   for (int p = 0; p < P_COUNT; p++) n += param_numeric(p);
-  CHECK(n == 9 && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH));
+  CHECK(n == 9 && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
+  CHECK(param_fields(P_GEAR) == (1u << F_GEAR | 1u << F_LEVER) && param_fields(P_GEAR_REQ) == (1u << F_GEAR_REQ | 1u << F_LEVER));
 }
 
 int main(void)
@@ -117,6 +132,7 @@ int main(void)
   RUN(the_lever_shows_the_gear);
   RUN(an_old_value_disappears);
   RUN(launch_tells_the_first_thing_missing);
+  RUN(both_gears_are_shown_apart);
   RUN(a_param_asks_for_its_fields);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

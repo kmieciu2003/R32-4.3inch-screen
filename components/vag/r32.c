@@ -13,7 +13,7 @@
 #define RATIO_AGE_MS 1000     // starsze obroty albo prędkość nie mówią, jaki jest bieg
 
 #define BIT(f) (1u << (f))
-#define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR))
+#define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR) | BIT(F_GEAR_REQ))
 
 static const struct { uint8_t module; uint16_t our_rx; } CHANNELS[R32_CHANNELS] = {{0x01, 0x300}, {0x07, 0x303}, {0x02, 0x302}};
 
@@ -285,6 +285,11 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
   if (group == 20 && n >= 1)
   {
     field_text(&f[0], r->target);
+    const float req = gear_char(r->target[1]);
+    if (!isnan(req))
+    {
+      r->cb(r->ctx, F_GEAR_REQ, req);
+    }
   }
   else if (group == 2 && n >= 4)
   {

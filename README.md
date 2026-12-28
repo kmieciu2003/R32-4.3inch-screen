@@ -16,7 +16,7 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 
 ## Obsługa
 - **Machnięcie w bok** zmienia stronę: Bieg, Zegar, Siatka, Wykres, Błędy.
-- **Dotknięcie pola** otwiera listę 11 parametrów: obroty, prędkość, bieg, olej, DSG, płyn, napięcie, dolot,
+- **Dotknięcie pola** otwiera listę 13 parametrów: obroty, prędkość, dźwignia z biegiem, bieg aktualny, bieg zadany, olej, DSG, płyn, napięcie, dolot,
   obciążenie, temperatura zewnętrzna i LAUNCH. Listwa u góry i wykres przyjmują tylko 9 wartości liczbowych.
 - **Przytrzymanie 3 s** otwiera ustawienia: jasność, motyw, język (polski, angielski), powrót do domyślnego układu.
   Płytka nie reguluje podświetlenia, więc suwak przyciemnia kolory.

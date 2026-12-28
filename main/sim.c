@@ -5,18 +5,30 @@
 
 static void sim_faults(scan_result_t *r, uint32_t now);
 
+static const float KMH_PER_1000[7] = {0, 7.7f, 12.7f, 18.5f, 23.3f, 31.3f, 39.2f};  // przełożenia z r32.c
+
+static float speed_at(uint32_t now) { return 87 + 60 * sinf((float)(now % 60000) / 1000.0f * 0.105f); }  // okres 60 s
+
+static int gear_at(float speed)
+{
+  int gear = 6;
+  while (gear > 1 && speed / KMH_PER_1000[gear] < 2.6f)
+  {
+    gear--;
+  }
+  return gear;
+}
+
 void sim_state(app_state_t *out, uint32_t now)
 {
-  static const float KMH_PER_1000[7] = {0, 7.7f, 12.7f, 18.5f, 23.3f, 31.3f, 39.2f};  // przełożenia z r32.c
   const float t = (float)(now % 60000) / 1000.0f;
-  const float speed = 87 + 60 * sinf(t * 0.105f);  // okres 60 s
-  int gear = 4;
+  const float speed = speed_at(now);
+  int gear = 4, requested = 5;
   float rpm = 3250, oil = 103, dsg = 117;
   if (now != 0)
   {
-    for (gear = 6; gear > 1 && speed / KMH_PER_1000[gear] < 2.6f; gear--)
-    {
-    }
+    gear = gear_at(speed);
+    requested = gear_at(speed_at(now + 1500));  // zadany wyprzedza załączony, jak w skrzyni
     rpm = speed / KMH_PER_1000[gear] * 1000;
     const float wave = (float)(now % SIM_PERIOD_MS) / SIM_PERIOD_MS * 6.2832f;  // okres 10 min, przez oba progi
     oil = roundf(95 + 28 * sinf(wave));
@@ -25,7 +37,7 @@ void sim_state(app_state_t *out, uint32_t now)
   const float v[F_COUNT] = {
       [F_RPM] = rpm, [F_SPEED] = speed, [F_COOLANT] = 90, [F_VOLT] = 14.2f, [F_INTAKE] = 31,
       [F_LOAD] = 42 + 30 * sinf(t * 0.4f), [F_BRAKE] = 0, [F_OIL] = oil, [F_OUTSIDE] = 12, [F_DSG] = dsg,
-      [F_LEVER] = LEVER_D, [F_GEAR] = (float)gear,
+      [F_LEVER] = LEVER_D, [F_GEAR] = (float)gear, [F_GEAR_REQ] = (float)requested,
   };
   memset(out, 0, sizeof(*out));
   out->now = now;

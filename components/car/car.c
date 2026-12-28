@@ -17,6 +17,8 @@ const param_def_t PARAMS[P_COUNT] = {
     [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN, 0, 100, 5},
     [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN, -30, 50, 1},
     [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
+    [P_GEAR] = {T_GEAR, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
+    [P_GEAR_REQ] = {T_GEAR_REQ, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
 };
 
 static limits_t s_limits[P_COUNT];
@@ -33,11 +35,11 @@ void car_set_limits(param_t p, limits_t l)
   s_changed[p] = true;
 }
 
-bool param_numeric(param_t p) { return p != P_LEVER && p != P_LAUNCH; }
+bool param_numeric(param_t p) { return PARAMS[p].max > PARAMS[p].min; }
 
 static r32_field_t field_of(param_t p)
 {
-  static const uint8_t F[P_COUNT] = {F_RPM, F_SPEED, F_LEVER, F_OIL, F_DSG, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_LEVER};
+  static const uint8_t F[P_COUNT] = {F_RPM, F_SPEED, F_LEVER, F_OIL, F_DSG, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_LEVER, F_GEAR, F_GEAR_REQ};
   return F[p];
 }
 
@@ -48,7 +50,7 @@ uint32_t param_fields(param_t p)
   {
     return BIT(F_LEVER) | BIT(F_SPEED) | BIT(F_BRAKE) | BIT(F_COOLANT) | BIT(F_OIL) | BIT(F_DSG);
   }
-  return BIT(field_of(p)) | (p == P_LEVER ? BIT(F_GEAR) : 0);
+  return BIT(field_of(p)) | (p == P_LEVER ? BIT(F_GEAR) : p == P_GEAR || p == P_GEAR_REQ ? BIT(F_LEVER) : 0);
 }
 
 void car_set(car_t *c, r32_field_t f, float v, uint32_t now)
@@ -154,6 +156,13 @@ void car_show(const car_t *c, param_t p, lang_t l, uint32_t now, shown_t *out)
   if (p == P_LEVER)
   {
     show_lever(c, now, v, out);
+    return;
+  }
+  if (p == P_GEAR || p == P_GEAR_REQ)
+  {
+    float lever;
+    const bool park = car_get(c, F_LEVER, now, &lever) && lever == LEVER_P;
+    out->text[0] = v >= 1 && v <= 6 ? (char)('0' + (int)v) : v < 0 ? 'R' : park ? 'P' : 'N';
     return;
   }
   const param_def_t *d = &PARAMS[p];

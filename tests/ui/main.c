@@ -171,7 +171,7 @@ static void no_label_leaves_its_box(void)
   {
     sim_state(&s_app, 0);
     if (k == NOTHING) memset(&s_app.car, 0, sizeof(s_app.car));
-    if (k == LOW) for (int f = 0; f < F_COUNT; f++) if (f != F_LEVER && f != F_GEAR) put(f, -10);
+    if (k == LOW) for (int f = 0; f < F_COUNT; f++) if (f != F_LEVER && f != F_GEAR && f != F_GEAR_REQ) put(f, -10);
     if (k == HIGH) { put(F_RPM, 7000); put(F_SPEED, 260); put(F_LOAD, 100); put(F_OIL, 150); put(F_DSG, 150); put(F_COOLANT, 130); put(F_VOLT, 15.9f); put(F_INTAKE, 80); put(F_OUTSIDE, 50); put(F_LEVER, LEVER_M); put(F_GEAR, 6); }
     if (k == COLD_ALL) { put(F_LEVER, LEVER_P); put(F_GEAR, 0); put(F_OIL, 20); put(F_DSG, 20); put(F_COOLANT, 20); }
     if (k >= STATES)
@@ -324,6 +324,7 @@ static void tap(const char *text)
 #define CHOICE "PARAMETRY"
 static void open_panel(void) { press(400, 200, 3100); }
 
+static void turn_to(const char *name);
 static void pick_changes_only_that_slot(void)
 {
   fresh();
@@ -341,11 +342,13 @@ static void strip_offers_nine_values(void)
 {
   fresh();
   press(400, 40, 60);
-  CHECK(see(PICKER) && see("OBCIĄŻENIE") && see("ZEWN.") && !see("LAUNCH") && !see("BIEG"));
+  CHECK(see(PICKER) && see("OBCIĄŻENIE") && see("ZEWN.") && !see("LAUNCH") && !see("BIEG") && !see("BIEG AKT.") && !see("1/2 →"));
   tap("ZAMKNIJ");
   CHECK(!see(PICKER) && s_saves == 0);
   press(133, 179, 60);
-  CHECK(see("LAUNCH") && see("BIEG"));
+  CHECK(see("BIEG") && see("1/2 →"));
+  turn_to("LAUNCH");
+  CHECK(see("LAUNCH") && see("BIEG AKT.") && see("BIEG ZAD."));
 }
 
 static void picker_closes_after_10_s(void)
@@ -446,8 +449,19 @@ static void default_layout_restores_slots_only(void)
   CHECK(memcmp(&s_set, &want, sizeof(want)) == 0 && s_saves == 1);
 }
 
-static void open_choice(void) { open_panel(); tap("włączone: 11 z 11"); CHECK(see(CHOICE) && !see(PANEL)); }
-static void switch_value(const char *name, const char *state) { tap(name); tap(state); tap("GOTOWE"); CHECK(see(CHOICE)); }
+static void open_choice(void) { open_panel(); tap("włączone: 13 z 13"); CHECK(see(CHOICE) && !see(PANEL)); }
+static void turn_to(const char *name)
+{
+  for (int i = 0; i < 5 && !see(name); i++)
+    for (int of = 2, done = 0; of < 5 && !done; of++)
+      for (int at = 1; at <= of && !done; at++)
+      {
+        char t[40];
+        snprintf(t, sizeof(t), "%d/%d →", at, of);
+        if ((done = see(t))) tap(t);
+      }
+}
+static void switch_value(const char *name, const char *state) { turn_to(name); tap(name); tap(state); tap("GOTOWE"); CHECK(see(CHOICE)); }
 static void a_switched_off_value_leaves_the_list(void)
 {
   fresh();
@@ -456,7 +470,7 @@ static void a_switched_off_value_leaves_the_list(void)
   switch_value("LAUNCH", "wyłączony");
   CHECK(s_saves == 2 && see(CHOICE) && !settings_offered(&s_set, P_INTAKE) && !settings_offered(&s_set, P_LAUNCH));
   tap("GOTOWE");
-  CHECK(see(PANEL) && see("włączone: 9 z 11"));
+  CHECK(see(PANEL) && see("włączone: 11 z 13"));
   tap("ZAMKNIJ");
   press(133, 179, 60);
   CHECK(see(PICKER) && !see("DOLOT") && !see("LAUNCH") && see("ZEWN.") && see("BIEG"));
@@ -550,8 +564,10 @@ static void pages_are_counted(void)
 static void all_eleven_fit_without_a_page_button(void)
 {
   fresh();
+  settings_offer(&s_set, P_GEAR, false);
+  settings_offer(&s_set, P_GEAR_REQ, false);
   press(133, 179, 60);
-  CHECK(see(PICKER) && !see("1/1 →") && !see("1/2 →"));
+  CHECK(see(PICKER) && see("LAUNCH") && !see("1/1 →") && !see("1/2 →"));
 }
 // Siatka na 6 pól: 4 parametry, przełącznik stron, zamknięcie.
 static void the_picker_turns_pages(void)
@@ -559,18 +575,20 @@ static void the_picker_turns_pages(void)
   picker_cells = 6;
   fresh();
   press(133, 179, 60);  // olej jest czwarty
-  CHECK(see("1/3 →") && see("OLEJ") && see("OBROTY") && !see("DSG"));
-  tap("1/3 →");
-  CHECK(see("2/3 →") && see("DSG") && see("DOLOT") && !see("OLEJ") && s_saves == 0);
-  tap("2/3 →");
-  CHECK(see("3/3 →") && see("OBCIĄŻENIE") && see("LAUNCH") && see("ZAMKNIJ"));
-  tap("3/3 →");
-  CHECK(see("1/3 →"));
-  tap("1/3 →");
+  CHECK(see("1/4 →") && see("OLEJ") && see("OBROTY") && !see("DSG"));
+  tap("1/4 →");
+  CHECK(see("2/4 →") && see("DSG") && see("DOLOT") && !see("OLEJ") && s_saves == 0);
+  tap("2/4 →");
+  CHECK(see("3/4 →") && see("OBCIĄŻENIE") && see("LAUNCH") && see("ZAMKNIJ"));
+  tap("3/4 →");
+  CHECK(see("4/4 →") && see("BIEG ZAD.") && !see("LAUNCH"));
+  tap("4/4 →");
+  CHECK(see("1/4 →"));
+  tap("1/4 →");
   tap("DOLOT");
   CHECK(s_set.big[3] == P_INTAKE && !see(PICKER));
   press(133, 179, 60);
-  CHECK(see("2/3 →") && see("DOLOT"));  // otwiera się tam, gdzie jest bieżący
+  CHECK(see("2/4 →") && see("DOLOT"));  // otwiera się tam, gdzie jest bieżący
   picker_cells = PICKER_CELLS;
 }
 static void switched_off_values_shorten_the_pages(void)
@@ -587,16 +605,16 @@ static void the_settings_list_turns_pages_and_stays(void)
   picker_cells = 6;
   fresh();
   open_choice();
-  CHECK(see("1/3 →"));
-  tap("1/3 →");
+  CHECK(see("1/4 →"));
+  tap("1/4 →");
   tap("PŁYN");
   CHECK(!see(CHOICE));
   tap("GOTOWE");
-  CHECK(see(CHOICE) && see("2/3 →") && see("PŁYN"));  // wraca na tę samą stronę
+  CHECK(see(CHOICE) && see("2/4 →") && see("PŁYN"));  // wraca na tę samą stronę
   tap("GOTOWE");
   CHECK(see(PANEL));
-  tap("włączone: 11 z 11");
-  CHECK(see("1/3 →"));
+  tap("włączone: 13 z 13");
+  CHECK(see("1/4 →"));
   picker_cells = PICKER_CELLS;
 }
 
@@ -618,10 +636,11 @@ static void overlays_fit_in_both_languages(void)
       run(10500);
       open_panel();
       check_labels(lv_screen_active());
-      tap(lang ? "enabled: 11 of 11" : "włączone: 11 z 11");
+      tap(lang ? "enabled: 13 of 13" : "włączone: 13 z 13");
       check_labels(lv_screen_active());
       for (param_t p = 0; p < P_COUNT; p++)
       {
+        turn_to(tr(lang, PARAMS[p].label));
         tap(tr(lang, PARAMS[p].label));
         CHECK(!see(tr(lang, T_CHOICE)));
         check_labels(lv_screen_active());
@@ -692,7 +711,7 @@ static void chart_tiles_open_the_list_of_numbers(void)
 {
   open_chart();
   press(600, 420, 60);
-  CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG"));
+  CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG") && !see("BIEG AKT.") && !see("1/2 →"));
   tap("NAPIĘCIE");
   CHECK(s_set.chart[1] == P_VOLT && s_set.chart[0] == P_OIL && ui_page() == PAGE_CHART);
   CHECK(see("14.2") && see("max 15") && see("min 12") && see("11.5") && see("16"));
@@ -961,10 +980,11 @@ static void pictures(void)
     strcpy(s_app.log_file, "r32_0001.mlg");
     open_panel();
     save(light ? "panel-jasny" : "panel-ciemny");
-    tap("włączone: 11 z 11");
+    tap("włączone: 13 z 13");
     switch_value("DOLOT", "wyłączony");
     switch_value("LAUNCH", "wyłączony");
     save(light ? "wybor-jasny" : "wybor-ciemny");
+    turn_to("OLEJ");
     tap("OLEJ");
     save(light ? "parametr-jasny" : "parametr-ciemny");
     tap("GOTOWE");
@@ -982,11 +1002,14 @@ static void pictures(void)
   ui_create(&s_set, changed);
   run(100);
   save("wykres-obroty");
-  picker_cells = 8;
   fresh();
+  s_set.big[3] = P_GEAR; s_set.big[5] = P_GEAR_REQ;
+  s_set.lang = LANG_PL;
+  open_panel();
+  tap("ZAMKNIJ");
+  save("biegi");
   press(133, 179, 60);
   save("lista-strony");
-  picker_cells = PICKER_CELLS;
   for (int light = 0; light < 2; light++)
   {
     fresh();

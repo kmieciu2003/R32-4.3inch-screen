@@ -6,7 +6,7 @@
 
 // Stan auta i to, jak go pokazać: 11 parametrów do wyboru, ich zakresy i progi, dźwignia z biegiem i LAUNCH.
 
-typedef enum { P_RPM, P_SPEED, P_LEVER, P_OIL, P_DSG, P_COOLANT, P_VOLT, P_INTAKE, P_LOAD, P_OUTSIDE, P_LAUNCH, P_COUNT } param_t;
+typedef enum { P_RPM, P_SPEED, P_LEVER, P_OIL, P_DSG, P_COOLANT, P_VOLT, P_INTAKE, P_LOAD, P_OUTSIDE, P_LAUNCH, P_GEAR, P_GEAR_REQ, P_COUNT } param_t;
 
 // Z_NONE - w normie, Z_OK - LAUNCH gotowy
 typedef enum { Z_NONE, Z_OK, Z_COLD, Z_WARN, Z_CRIT } zone_t;

@@ -10,10 +10,10 @@
 // Bez RTOS: właściciel podaje odebrane ramki (r32_rx), wysyła to, co odda r32_poll (wołać, aż zwróci
 // false), a wartości dostaje przez funkcję zwrotną. Czas: milisekundy jednego zegara, może się przewinąć.
 
-typedef enum { F_RPM, F_SPEED, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_BRAKE, F_OIL, F_OUTSIDE, F_DSG, F_LEVER, F_GEAR, F_COUNT } r32_field_t;
+typedef enum { F_RPM, F_SPEED, F_COOLANT, F_VOLT, F_INTAKE, F_LOAD, F_BRAKE, F_OIL, F_OUTSIDE, F_DSG, F_LEVER, F_GEAR, F_GEAR_REQ, F_COUNT } r32_field_t;
 enum { LEVER_P, LEVER_R, LEVER_N, LEVER_D, LEVER_S, LEVER_M };  // F_LEVER; "TT" (Tiptronic) = LEVER_M
 
-// F_GEAR: 1..6, 0 = P/N, -1 = R
+// F_GEAR (załączony), F_GEAR_REQ (zadany, wyprzedza załączenie o 0,5-2,5 s): 1..6, 0 = P/N, -1 = R
 typedef void (*r32_value_fn)(void *ctx, r32_field_t f, float v);
 
 enum { R32_ENGINE, R32_CLUSTER, R32_DSG, R32_CHANNELS };

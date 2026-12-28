@@ -82,6 +82,28 @@ static void the_gear_stays_quick_next_to_the_temperature(void)
   CHECK(a >= 2 * t - 2 && b >= 2 * t - 2 && t > 5);
 }
 
+static void the_requested_gear_comes_before_the_engaged_one(void)
+{
+  reset(BIT(F_GEAR) | BIT(F_GEAR_REQ), false);
+  s_kmh = 20;
+  run(3000);
+  const float engaged = s_val[F_GEAR].v;
+  CHECK(val(F_GEAR_REQ, 3) && s_val[F_GEAR].n > 0);
+  s_target = '6';
+  run(1000);
+  CHECK(val(F_GEAR_REQ, 6) && val(F_GEAR, engaged));
+  s_target = 'R';
+  run(1000);
+  CHECK(val(F_GEAR_REQ, -1));
+  const int n = s_val[F_GEAR_REQ].n;
+  s_target = '?';  // nieznany znak nie jest biegiem
+  run(1000);
+  CHECK(s_val[F_GEAR_REQ].n <= n + 1);
+  reset(BIT(F_GEAR_REQ), false);
+  run(2000);
+  CHECK(val(F_GEAR_REQ, 3));  // także gdy tylko on jest na ekranie
+}
+
 static void lever_tt_is_m(void)
 {
   reset(BIT(F_LEVER) | BIT(F_GEAR), false);
@@ -255,6 +277,7 @@ int main(void)
   RUN(rpm_is_read_twice_as_often_as_speed);
   RUN(brake_is_read_every_round_for_launch);
   RUN(the_gear_stays_quick_next_to_the_temperature);
+  RUN(the_requested_gear_comes_before_the_engaged_one);
   RUN(lever_tt_is_m);
   RUN(refused_channel_is_retried);
   RUN(a_silent_cluster_does_not_stop_the_engine);

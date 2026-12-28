@@ -10,6 +10,7 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
   X(RPM, "OBROTY", "RPM") X(SPEED, "PRĘDKOŚĆ", "SPEED") X(LEVER, "BIEG", "GEAR") X(OIL, "OLEJ", "OIL") \
   X(DSG, "DSG", "DSG") X(COOLANT, "PŁYN", "COOLANT") X(VOLT, "NAPIĘCIE", "VOLTAGE") X(INTAKE, "DOLOT", "INTAKE") \
   X(LOAD, "OBCIĄŻENIE", "LOAD") X(OUTSIDE, "ZEWN.", "OUTSIDE") X(LAUNCH, "LAUNCH", "LAUNCH") \
+  X(GEAR, "BIEG AKT.", "GEAR NOW") X(GEAR_REQ, "BIEG ZAD.", "GEAR REQ.") \
   X(U_RPM, "obr/min", "rpm") X(U_KMH, "km/h", "km/h") X(U_C, "°C", "°C") X(U_V, "V", "V") X(U_PCT, "%", "%") \
   /* LAUNCH */ \
   X(L_READY, "GOTOWY", "READY") X(L_LEVER, "DŹWIGNIA", "LEVER") X(L_SM, "S / M", "S / M") \
