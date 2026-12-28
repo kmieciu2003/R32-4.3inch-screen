@@ -1,5 +1,8 @@
+#include "app_main.h"
 #include "board.h"
+#include "ui.h"
 
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_lvgl_port.h>
 #include <esp_timer.h>
@@ -28,49 +31,36 @@ static void lvgl_start(void)
   }
 }
 
-static lv_obj_t *s_dot;
-static void on_press(lv_event_t *e)
-{
-  lv_point_t p;
-  lv_indev_get_point(lv_event_get_indev(e), &p);
-  lv_obj_set_pos(s_dot, p.x - 20, p.y - 20);
-  if (lv_event_get_code(e) == LV_EVENT_PRESSED) ESP_LOGI(TAG, "dotyk %d %d", (int)p.x, (int)p.y);
-}
+static settings_t s_settings;
+static uint32_t s_frames;
 
-static void box(int x, int y, int w, int h, uint32_t color, int border)
+static void settings_changed(const settings_t *s) { (void)s; }
+static void on_frame(lv_event_t *e) { (void)e; s_frames++; }
+static void on_tick(lv_timer_t *t) { (void)t; ui_tick(); }
+
+static void on_report(lv_timer_t *t)
 {
-  lv_obj_t *o = lv_obj_create(lv_screen_active());
-  lv_obj_remove_style_all(o);
-  lv_obj_set_clickable(o, false);
-  lv_obj_set_pos(o, x, y);
-  lv_obj_set_size(o, w, h);
-  lv_obj_set_style_bg_opa(o, border ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
-  lv_obj_set_style_border_width(o, border, 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(color), 0);
+  static uint32_t last;
+  (void)t;
+  ESP_LOGI(TAG, "klatki/5 s: %u, wolne: wewn. %u kB (najmniej %u), PSRAM %u kB", (unsigned)(s_frames - last),
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+           (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+  last = s_frames;
 }
 
 void app_main(void)
 {
+  s_settings = SETTINGS_DEFAULT;
+  app_start();
   board_init();
   lvgl_start();
   lvgl_port_lock(0);
-  lv_obj_t *scr = lv_screen_active();
-  lv_obj_set_style_bg_color(scr, lv_color_hex(0x05070a), 0);
-  box(0, 0, 267, 480, 0xff0000, 0);
-  box(267, 0, 266, 480, 0x00ff00, 0);
-  box(533, 0, 267, 480, 0x0000ff, 0);
-  box(0, 0, 800, 480, 0xffffff, 3);  // ramka na samym brzegu: widać każde przesunięcie obrazu
-  s_dot = lv_obj_create(scr);
-  lv_obj_remove_style_all(s_dot);
-  lv_obj_set_clickable(s_dot, false);
-  lv_obj_set_size(s_dot, 40, 40);
-  lv_obj_set_style_radius(s_dot, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_opa(s_dot, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(s_dot, lv_color_white(), 0);
-  lv_obj_set_pos(s_dot, 380, 220);
-  lv_obj_add_event_cb(scr, on_press, LV_EVENT_PRESSED, NULL);
-  lv_obj_add_event_cb(scr, on_press, LV_EVENT_PRESSING, NULL);
+  lv_display_add_event_cb(lv_display_get_default(), on_frame, LV_EVENT_RENDER_READY, NULL);
+  ui_create(&s_settings, settings_changed);
+  lv_refr_now(NULL);
+  lv_timer_create(on_tick, 50, NULL);
+  lv_timer_create(on_report, 5000, NULL);
   lvgl_port_unlock();
-  ESP_LOGI(TAG, "obraz po %lld ms od startu programu", esp_timer_get_time() / 1000);
+  ESP_LOGI(TAG, "ekran po %lld ms od startu programu", esp_timer_get_time() / 1000);
 }
