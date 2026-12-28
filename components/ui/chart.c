@@ -6,14 +6,15 @@
 #include <math.h>
 #include <stdio.h>
 
-#define TILE_W 162
+#define TILE_W 388
+#define TILE_H 100
+#define TILE_Y 372
 #define TILE_PAD 14
-#define VALUE_X 7
-#define VALUE_W (TILE_W - 2 * VALUE_X)
+#define VALUE_BASE 77
 #define GRID 5
 #define LINE 3
 
-typedef struct { param_t p; lv_color_t color; const lv_font_t *font; lv_obj_t *value, *unit; } side_t;
+typedef struct { param_t p; lv_color_t color; const lv_font_t *font; int right; lv_obj_t *value; } side_t;
 static side_t s_side[SLOTS_CHART];
 static const history_t *s_h;
 static void (*s_tap)(int);
@@ -63,7 +64,7 @@ static void bar_draw(lv_layer_t *layer, lv_draw_fill_dsc_t *d, const bar_t *b)
 
 static void bar_add(lv_layer_t *layer, lv_draw_fill_dsc_t *d, bar_t *run, bar_t next)
 {
-  if (run->x1 >= 0 && run->top == next.top && run->bottom == next.bottom && next.x1 <= run->x2 + 1)
+  if (run->x1 >= 0 && run->top == next.top && run->bottom == next.bottom && next.x1 <= run->x2 + 2)  // na szerokim wykresie co któraś kolumna jest pusta
   {
     run->x2 = next.x2;
     return;
@@ -172,13 +173,14 @@ static void draw_sample(lv_event_t *e)
 }
 
 // ---------------------------------------------------------------- budowa
-static void threshold_row(lv_obj_t *tile, int side, bool lower, float v, int base)
+static int threshold_row(lv_obj_t *tile, int side, bool lower, float v, int base)
 {
   char t[24];
   snprintf(t, sizeof(t), "%s %g", lower ? "min" : "max", (double)v);
   lv_obj_t *o = box_create(tile, TILE_PAD - 2, base - 10, 28, 5);
   lv_obj_add_event_cb(o, draw_sample, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)(side * 2 + lower));
   label_put(label_create(tile, &inter_20, theme(lower ? TH_SECONDARY : TH_WARN)), t, &inter_20, TILE_PAD + 36, base, LEFT);
+  return 36 + text_width(t, &inter_20);
 }
 
 static void side_create(lv_obj_t *parent, int i, param_t p)
@@ -187,28 +189,42 @@ static void side_create(lv_obj_t *parent, int i, param_t p)
   const param_def_t *d = &PARAMS[p];
   s->p = p;
   s->color = theme(i == 0 ? TH_ACCENT : TH_SERIES2);
-  lv_obj_t *tile = button_create(parent, i == 0 ? 8 : 800 - 8 - TILE_W, 8, TILE_W, 464, false);
+  lv_obj_t *tile = button_create(parent, i == 0 ? 8 : 800 - 8 - TILE_W, TILE_Y, TILE_W, TILE_H, false);
   lv_obj_set_event_bubble(tile, true);  // długie przytrzymanie obsługuje ekran (ui.c)
   lv_obj_add_event_cb(tile, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
   const char *name = tr(s_lang, d->label);
-  const lv_font_t *f = text_width(name, &inter_24) <= TILE_W - 2 * TILE_PAD ? &inter_24 : &inter_20;
-  label_put(label_create(tile, f, theme(TH_LABEL)), name, f, TILE_PAD, 36, LEFT);
-  int base = 72;
+  const lv_font_t *f = text_width(name, &inter_24) <= 160 ? &inter_24 : &inter_20;
+  label_put(label_create(tile, f, theme(TH_LABEL)), name, f, TILE_PAD, 33, LEFT);
+  int base = 61, left = text_width(name, f);
   if (on_scale(p, d->warn))
   {
-    threshold_row(tile, i, false, d->warn, base);
-    base += 30;
+    const int row = threshold_row(tile, i, false, d->warn, base);
+    left = LV_MAX(left, row);
+    base += 26;
   }
   if (on_scale(p, d->cold))
   {
-    threshold_row(tile, i, true, d->cold, base);
+    const int row = threshold_row(tile, i, true, d->cold, base);
+    left = LV_MAX(left, row);
+    base += 26;
   }
   char low[24], high[24];
   snprintf(low, sizeof(low), "%.*f", d->dec, (double)d->min);
   snprintf(high, sizeof(high), "%.*f", d->dec, (double)d->max);
-  s->font = font_fit(low, high, VALUE_W, &inter_76);  // ta sama wielkość w całym zakresie, także przy 99 -> 100
+  // Jednostka za liczbą, a gdy zabrakłoby miejsca na duże cyfry (obroty), pod progiem. Wielkość liczby jest
+  // stała w całym zakresie, także przy 99 -> 100.
+  const char *unit = tr(s_lang, d->unit);
+  const int unit_w = text_width(unit, &inter_24), room = TILE_W - 2 * TILE_PAD - left - 12;
+  s->font = font_fit(low, high, room - unit_w - 8, &inter_76);
+  const bool below = s->font != &inter_76 && base < TILE_H;
+  s->right = TILE_W - TILE_PAD - (below ? 0 : unit_w + 8);
+  if (below)
+  {
+    s->font = font_fit(low, high, room, &inter_76);
+  }
+  label_put(label_create(tile, &inter_24, theme(TH_SECONDARY)), unit, &inter_24, below ? TILE_PAD : TILE_W - TILE_PAD - unit_w,
+            below ? base : VALUE_BASE, LEFT);
   s->value = label_create(tile, &inter_76, s->color);
-  s->unit = label_create(tile, &inter_24, theme(TH_SECONDARY));
   for (int k = 0; k < GRID; k++)
   {
     char t[24];
@@ -231,7 +247,7 @@ void chart_create(lv_obj_t *parent, const settings_t *s, const history_t *h, voi
       {T_AGO_10, PLOT_X, LEFT}, {T_AGO_5, PLOT_X + PLOT_W / 2, MIDDLE}, {T_NOW, PLOT_X + PLOT_W, RIGHT}};
   for (int i = 0; i < 3; i++)
   {
-    label_put(label_create(parent, &inter_20, theme(TH_SECONDARY)), tr(s_lang, TIME[i].t), &inter_20, TIME[i].x, PLOT_Y + PLOT_H + 28, TIME[i].a);
+    label_put(label_create(parent, &inter_20, theme(TH_SECONDARY)), tr(s_lang, TIME[i].t), &inter_20, TIME[i].x, PLOT_Y + PLOT_H + 22, TIME[i].a);
   }
   s_plot = box_create(parent, PLOT_X - LINE, PLOT_Y - LINE, PLOT_W + 2 * LINE, PLOT_H + 2 * LINE);  // zapas na grubość linii
   lv_obj_add_event_cb(s_plot, draw, LV_EVENT_DRAW_MAIN, NULL);
@@ -244,8 +260,7 @@ void chart_update(const app_state_t *a, bool new_sample)
     const side_t *s = &s_side[i];
     shown_t shown;
     car_show(&a->car, s->p, s_lang, a->now, &shown);
-    label_put(s->value, shown.text, font_fit(shown.text, "", VALUE_W, s->font), s->font == &inter_76 ? VALUE_X : TILE_PAD, 412, LEFT);
-    label_put(s->unit, tr(s_lang, PARAMS[s->p].unit), &inter_24, TILE_PAD, 446, LEFT);
+    label_put(s->value, shown.text, s->font, s->right, VALUE_BASE, RIGHT);
   }
   if (new_sample)
   {

@@ -112,7 +112,8 @@ static void build(void)
   lv_obj_set_style_bg_color(s_log, theme(TH_CRIT), 0);
   s_sim = label_create(s_root, &inter_20, theme(TH_WARN));
   lv_label_set_text(s_sim, tr(s_set->lang, T_SIM));
-  lv_obj_align(s_sim, LV_ALIGN_BOTTOM_MID, 0, 1);
+  const bool chart = s_view == V_PAGE && s_page == PAGE_CHART;  // na dole są tam kafelki
+  lv_obj_align(s_sim, chart ? LV_ALIGN_TOP_MID : LV_ALIGN_BOTTOM_MID, 0, chart ? -1 : 1);
   app_want(want | history_fields());
   ui_tick();
 }

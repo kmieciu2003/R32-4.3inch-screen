@@ -142,7 +142,11 @@ static void check_labels(lv_obj_t *o)
     lv_area_t a;
     if (!ink(c, &a)) continue;
     bool ok = inside(&a, &box);
-    for (int k = 0; k < n; k++) ok = ok && !overlap(&a, &seen[k]);
+    for (int k = 0; k < n; k++)
+    {
+      if (overlap(&a, &seen[k])) printf("     nachodzi na (%d,%d-%d,%d)\n", (int)seen[k].x1, (int)seen[k].y1, (int)seen[k].x2, (int)seen[k].y2);
+      ok = ok && !overlap(&a, &seen[k]);
+    }
     if (!ok) { printf("     %s: „%s\" (%d,%d-%d,%d) w polu (%d,%d-%d,%d)\n", s_what, lv_label_get_text(c), (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, (int)box.x1, (int)box.y1, (int)box.x2, (int)box.y2); }
     CHECK(ok);
     if (n < 64) seen[n++] = a;
@@ -206,7 +210,7 @@ static void every_indicator_is_tappable(void)
       {{400, 40}, {400, 200}, {400, 400}, {133, 179}, {133, 377}, {667, 179}, {667, 377}},
       {{212, 236}, {521, 122}, {704, 122}, {521, 358}, {704, 358}},
       {{136, 122}, {400, 122}, {664, 122}, {136, 358}, {400, 358}, {664, 358}},
-      {{80, 300}, {720, 60}},
+      {{200, 420}, {600, 420}},
   };
   s_set = SETTINGS_DEFAULT;
   sim_state(&s_app, 0);
@@ -522,13 +526,28 @@ static void a_new_sample_redraws_the_line(void)
 static void chart_tiles_open_the_list_of_numbers(void)
 {
   open_chart();
-  press(720, 300, 60);
+  press(600, 420, 60);
   CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG"));
   tap("NAPIĘCIE");
   CHECK(s_set.chart[1] == P_VOLT && s_set.chart[0] == P_OIL && ui_page() == PAGE_CHART);
   CHECK(see("14.2") && see("max 15") && see("min 12") && see("11.5") && see("16"));
 }
 
+static void holding_a_chart_tile_opens_the_panel(void)
+{
+  open_chart();
+  press(200, 420, 3100);
+  CHECK(see(PANEL) && !see(PICKER));
+}
+static void the_chart_spans_the_screen(void)
+{
+  open_chart();
+  feed(HISTORY_LEN, 100, 40);
+  redraw();
+  int n = 0;
+  for (int x = 0; x < W; x++) n += s_fb[plot_y(P_OIL, 100) * W + x] == pixel(TH_ACCENT);
+  CHECK(n >= 660);  // ciągła linia, bez dziur między kolumnami
+}
 static void the_number_keeps_its_size(void)
 {
   open_chart();
@@ -851,6 +870,8 @@ int main(int argc, char **argv)
   RUN(a_new_sample_redraws_the_line);
   RUN(chart_tiles_open_the_list_of_numbers);
   RUN(the_number_keeps_its_size);
+  RUN(holding_a_chart_tile_opens_the_panel);
+  RUN(the_chart_spans_the_screen);
   RUN(opening_the_page_does_not_scan);
   RUN(clear_needs_two_full_seconds);
   RUN(sliding_off_cancels_the_clear);

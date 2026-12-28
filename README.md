@@ -19,7 +19,7 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
   obciążenie, temperatura zewnętrzna i LAUNCH. Listwa u góry i wykres przyjmują tylko 9 wartości liczbowych.
 - **Przytrzymanie 3 s** otwiera ustawienia: jasność, motyw, język (polski, angielski), powrót do domyślnego układu.
   Płytka nie reguluje podświetlenia, więc suwak przyciemnia kolory.
-- **Wykres:** dwie wartości z ostatnich 10 minut, próbka co 1 s. Lewy kafelek ma skalę po lewej i progi kreskowane,
+- **Wykres:** dwie wartości z ostatnich 10 minut, próbka co 1 s. Kafelki są pod wykresem: lewy ma skalę po lewej i progi kreskowane,
   prawy skalę po prawej i progi kropkowane. Przerwa w linii oznacza brak danych. Historia zbiera się na każdej stronie,
   a po wyłączeniu zasilania zaczyna się od nowa.
 - **Błędy:** SKANUJ odczytuje 18 modułów. KASUJ działa po przytrzymaniu przez 2 s i dotyczy jednego modułu.
