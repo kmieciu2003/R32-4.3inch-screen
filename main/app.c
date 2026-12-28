@@ -1,15 +1,96 @@
-#include "app.h"
 #include "app_main.h"
 #include "sim.h"
 
 #include <esp_app_desc.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <stdatomic.h>
 
-static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+static SemaphoreHandle_t s_lock;
+static app_state_t s_state;
+static atomic_uint s_want;
+static atomic_bool s_log_all;
 
-void app_start(void) {}
-void app_read(app_state_t *out) { sim_state(out, now_ms()); }
-void app_want(uint32_t fields) { (void)fields; }
-bool app_scan(void) { return sim_scan(now_ms()); }
-bool app_clear(int module) { return sim_clear(module, now_ms()); }
+uint32_t app_now(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 const char *app_version(void) { return esp_app_get_description()->version; }
+void app_want(uint32_t fields) { s_want = fields; }
+
+#if R32_SIM
+void app_read(app_state_t *out)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  sim_state(&s_state, app_now());
+  *out = s_state;
+  xSemaphoreGive(s_lock);
+}
+
+static bool locked(bool scan, int module)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  const bool ok = scan ? sim_scan(app_now()) : sim_clear(module, app_now());
+  xSemaphoreGive(s_lock);
+  return ok;
+}
+bool app_scan(void) { return locked(true, 0); }
+bool app_clear(int module) { return locked(false, module); }
+#else
+static atomic_bool s_scan;
+static atomic_int s_clear = -1;
+
+void app_read(app_state_t *out)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  *out = s_state;
+  xSemaphoreGive(s_lock);
+  out->now = app_now();
+}
+
+bool app_scan(void)
+{
+  s_scan = true;
+  return true;
+}
+
+bool app_clear(int module)
+{
+  s_clear = module;
+  return true;
+}
+
+bool app_take_scan(void) { return atomic_exchange(&s_scan, false); }
+int app_take_clear(void) { return atomic_exchange(&s_clear, -1); }
+
+void app_put_value(r32_field_t f, float v)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  car_set(&s_state.car, f, v, app_now());
+  xSemaphoreGive(s_lock);
+}
+
+void app_put_status(const bool up[R32_CHANNELS], const scan_result_t *scan)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  for (int i = 0; i < R32_CHANNELS; i++)
+  {
+    s_state.up[i] = up[i];
+  }
+  s_state.scan = *scan;
+  xSemaphoreGive(s_lock);
+}
+
+void app_get_want(uint32_t *fields, bool *log_all)
+{
+  *fields = s_want;
+  *log_all = s_log_all;
+}
+#endif
+
+void app_start(void)
+{
+  s_lock = xSemaphoreCreateMutex();
+  configASSERT(s_lock != NULL);
+#if !R32_SIM
+  can_task_start();
+#endif
+}

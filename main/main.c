@@ -69,8 +69,8 @@ static void on_report(lv_timer_t *t)
 void app_main(void)
 {
   settings_load(&s_settings);
-  app_start();
   board_init();
+  app_start();  // po board_init: GPIO19/20 muszą być już przełączone na CAN
   lvgl_start();
   lvgl_port_lock(0);
   lv_display_add_event_cb(lv_display_get_default(), on_frame, LV_EVENT_RENDER_READY, NULL);
