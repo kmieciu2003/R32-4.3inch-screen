@@ -11,17 +11,20 @@ void sim_state(app_state_t *out, uint32_t now)
   const float t = (float)(now % 60000) / 1000.0f;
   const float speed = 87 + 60 * sinf(t * 0.105f);  // okres 60 s
   int gear = 4;
-  float rpm = 3250;
+  float rpm = 3250, oil = 103, dsg = 117;
   if (now != 0)
   {
     for (gear = 6; gear > 1 && speed / KMH_PER_1000[gear] < 2.6f; gear--)
     {
     }
     rpm = speed / KMH_PER_1000[gear] * 1000;
+    const float wave = (float)(now % SIM_PERIOD_MS) / SIM_PERIOD_MS * 6.2832f;  // okres 10 min, przez oba progi
+    oil = roundf(95 + 28 * sinf(wave));
+    dsg = roundf(83 + 36 * sinf(wave - 1.2f));
   }
   const float v[F_COUNT] = {
       [F_RPM] = rpm, [F_SPEED] = speed, [F_COOLANT] = 90, [F_VOLT] = 14.2f, [F_INTAKE] = 31,
-      [F_LOAD] = 42 + 30 * sinf(t * 0.4f), [F_BRAKE] = 0, [F_OIL] = 103, [F_OUTSIDE] = 12, [F_DSG] = 117,
+      [F_LOAD] = 42 + 30 * sinf(t * 0.4f), [F_BRAKE] = 0, [F_OIL] = oil, [F_OUTSIDE] = 12, [F_DSG] = dsg,
       [F_LEVER] = LEVER_D, [F_GEAR] = (float)gear,
   };
   memset(out, 0, sizeof(*out));

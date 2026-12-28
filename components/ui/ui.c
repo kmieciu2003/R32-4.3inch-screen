@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "app.h"
+#include "chart.h"
 #include "faults.h"
 #include "pages.h"
 #include "panel.h"
@@ -24,6 +25,7 @@ static bool s_restored;  // właśnie przywrócono układ
 static bool s_rebuild;
 static lv_obj_t *s_root, *s_log, *s_sim;
 static app_state_t s_app;  // duży: nie na stosie
+static history_t s_history;
 
 // Budowa usuwa obiekty, więc nigdy nie dzieje się w ich własnych zdarzeniach: tam tylko show().
 static void show(view_t v)
@@ -84,6 +86,11 @@ static void build(void)
     faults_create(s_root, s_module, s_set->lang, on_module);
     want = 0;
   }
+  else if (s_view == V_PAGE && s_page == PAGE_CHART)
+  {
+    chart_create(s_root, s_set, &s_history, on_tap);
+    want = 0;
+  }
   else if (s_view == V_PAGE)
   {
     pages_create(s_root, s_page, s_set, on_tap);
@@ -92,7 +99,7 @@ static void build(void)
   else if (s_view == V_PICKER)
   {
     int n;
-    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == 0 && s_slot == 0, s_set->lang, on_picked);
+    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set->lang, on_picked);
   }
   else
   {
@@ -106,7 +113,7 @@ static void build(void)
   s_sim = label_create(s_root, &inter_20, theme(TH_WARN));
   lv_label_set_text(s_sim, tr(s_set->lang, T_SIM));
   lv_obj_align(s_sim, LV_ALIGN_BOTTOM_MID, 0, 1);
-  app_want(want);
+  app_want(want | history_fields());
   ui_tick();
 }
 
@@ -178,12 +185,17 @@ void ui_tick(void)
     return;
   }
   app_read(&s_app);
+  const bool new_sample = history_tick(&s_history, &s_app.car, s_app.now);
   switch (s_view)
   {
   case V_PAGE:
     if (s_page == PAGE_FAULTS)
     {
       faults_update(&s_app);
+    }
+    else if (s_page == PAGE_CHART)
+    {
+      chart_update(&s_app, new_sample);
     }
     else
     {
@@ -198,3 +210,4 @@ void ui_tick(void)
 }
 
 int ui_page(void) { return s_page; }
+history_t *ui_history(void) { return &s_history; }

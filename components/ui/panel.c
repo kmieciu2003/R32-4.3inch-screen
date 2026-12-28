@@ -20,6 +20,7 @@ static void on_restore(lv_event_t *e)
   memcpy(s_set->big, SETTINGS_DEFAULT.big, sizeof(s_set->big));
   memcpy(s_set->dial, SETTINGS_DEFAULT.dial, sizeof(s_set->dial));
   memcpy(s_set->grid, SETTINGS_DEFAULT.grid, sizeof(s_set->grid));
+  memcpy(s_set->chart, SETTINGS_DEFAULT.chart, sizeof(s_set->chart));
   s_changed(true);
 }
 

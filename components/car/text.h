@@ -21,6 +21,8 @@ typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
   X(ENGINE, "silnik", "engine") X(CLUSTER, "zegary", "cluster") X(UP, "OK", "OK") X(DOWN, "brak", "none") \
   X(NO_CARD, "brak karty", "no card") X(LOGGING, "zapis", "logging") X(CARD_FULL, "karta pełna", "card full") \
   X(CARD_ERROR, "błąd karty", "card error") X(VERSION, "wersja", "version") X(SIM, "SYM", "SIM") \
+  /* wykres */ \
+  X(AGO_10, "-10 min", "-10 min") X(AGO_5, "-5 min", "-5 min") X(NOW, "teraz", "now") \
   /* błędy */ \
   X(FAULTS, "BŁĘDY", "FAULTS") X(SCAN, "SKANUJ", "SCAN") X(PRESS_SCAN, "dotknij SKANUJ", "press SCAN") \
   X(SUMMARY, "błędy: %d · moduły: %d", "faults: %d · modules: %d") X(N_FAULTS, "błędy: %d", "faults: %d") X(NO_ANSWER, "brak odp.", "no answer") \

@@ -16,7 +16,7 @@ static const place_t GRID[SLOTS_GRID] = {
     {W_TILE, 8, 8, 256, 228},   {W_TILE, 272, 8, 256, 228},   {W_TILE, 536, 8, 256, 228},
     {W_TILE, 8, 244, 256, 228}, {W_TILE, 272, 244, 256, 228}, {W_TILE, 536, 244, 256, 228},
 };
-static const place_t *const PLACES[PAGE_FAULTS] = {BIG, DIAL, GRID};
+static const place_t *const PLACES[PAGE_CHART] = {BIG, DIAL, GRID};
 
 static widget_t s_widgets[SLOTS_BIG];
 static int s_n;
@@ -24,9 +24,9 @@ static lang_t s_lang;
 
 uint8_t *page_params(settings_t *s, int page, int *n)
 {
-  static const uint8_t N[PAGE_FAULTS] = {SLOTS_BIG, SLOTS_DIAL, SLOTS_GRID};
+  static const uint8_t N[PAGE_FAULTS] = {SLOTS_BIG, SLOTS_DIAL, SLOTS_GRID, SLOTS_CHART};
   *n = page < PAGE_FAULTS ? N[page] : 0;
-  return page == 0 ? s->big : page == 1 ? s->dial : page == 2 ? s->grid : NULL;
+  return page == 0 ? s->big : page == 1 ? s->dial : page == 2 ? s->grid : page == PAGE_CHART ? s->chart : NULL;
 }
 
 void pages_create(lv_obj_t *parent, int page, const settings_t *s, void (*on_tap)(int slot))
@@ -51,8 +51,6 @@ void pages_update(const app_state_t *a)
     widget_update(&s_widgets[i], &shown);
   }
 }
-
-int pages_slots(void) { return s_n; }
 
 uint32_t pages_fields(void)
 {

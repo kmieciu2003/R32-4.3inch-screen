@@ -1,4 +1,5 @@
 #include "app.h"
+#include "chart.h"
 #include "check.h"
 #include "dtc_text.h"
 #include "lvgl.h"
@@ -90,8 +91,8 @@ static void open_page(int page)
   lv_obj_set_size(s_box, W, H);
   lv_obj_set_style_bg_opa(s_box, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(s_box, theme(TH_BG), 0);
-  pages_create(s_box, page, &s_set, on_tap);
-  pages_update(&s_app);
+  if (page == PAGE_CHART) { chart_create(s_box, &s_set, ui_history(), on_tap); chart_update(&s_app, true); }
+  else { pages_create(s_box, page, &s_set, on_tap); pages_update(&s_app); }
   lv_obj_update_layout(s_box);
 }
 static void close_page(void) { if (s_box) lv_obj_delete(s_box); s_box = NULL; }
@@ -180,7 +181,7 @@ static void no_label_leaves_its_box(void)
       else if (m < 14) put(LAUNCH[m - 8 - 1], 140);
     }
     for (int lang = 0; lang < LANG_COUNT; lang++)
-      for (int page = 0; page < 3; page++)
+      for (int page = 0; page <= PAGE_CHART; page++)
         for (int p = 0; p < P_COUNT; p++)
         {
           char what[80];
@@ -188,7 +189,8 @@ static void no_label_leaves_its_box(void)
           s_what = what;
           s_set = SETTINGS_DEFAULT;
           s_set.lang = (uint8_t)lang;
-          memset(s_set.big, p, SLOTS_BIG); memset(s_set.dial, p, SLOTS_DIAL); memset(s_set.grid, p, SLOTS_GRID);
+          memset(s_set.big, p, SLOTS_BIG); memset(s_set.dial, p, SLOTS_DIAL); memset(s_set.grid, p, SLOTS_GRID); memset(s_set.chart, p, SLOTS_CHART);
+          if (page == PAGE_CHART && !param_numeric(p)) continue;
           if (!param_numeric(p)) s_set.big[0] = P_RPM;
           open_page(page);
           check_labels(s_box);
@@ -199,18 +201,21 @@ static void no_label_leaves_its_box(void)
 
 static void every_indicator_is_tappable(void)
 {
-  static const int N[3] = {SLOTS_BIG, SLOTS_DIAL, SLOTS_GRID};
-  static const lv_point_t AT[3][7] = {
+  static const int N[4] = {SLOTS_BIG, SLOTS_DIAL, SLOTS_GRID, SLOTS_CHART};
+  static const lv_point_t AT[4][7] = {
       {{400, 40}, {400, 200}, {400, 400}, {133, 179}, {133, 377}, {667, 179}, {667, 377}},
       {{212, 236}, {521, 122}, {704, 122}, {521, 358}, {704, 358}},
       {{136, 122}, {400, 122}, {664, 122}, {136, 358}, {400, 358}, {664, 358}},
+      {{80, 300}, {720, 60}},
   };
   s_set = SETTINGS_DEFAULT;
   sim_state(&s_app, 0);
-  for (int page = 0; page < 3; page++)
+  for (int page = 0; page <= PAGE_CHART; page++)
   {
     open_page(page);
-    CHECK(pages_slots() == N[page]);
+    int n;
+    page_params(&s_set, page, &n);
+    CHECK(n == N[page]);
     for (int i = 0; i < N[page]; i++)
     {
       s_tapped = -1;
@@ -221,19 +226,20 @@ static void every_indicator_is_tappable(void)
   close_page();
 }
 
-static uint32_t fields(const uint8_t *p, int n) { uint32_t f = 0; while (n--) f |= param_fields(p[n]); return f; }
-static void fresh(void) { close_page(); s_set = SETTINGS_DEFAULT; s_saves = 0; sim_state(&s_app, 0); lv_obj_clean(lv_screen_active()); ui_create(&s_set, changed); run(100); }
+static uint16_t pixel(theme_id_t id) { return lv_color_to_u16(theme(id)); }
+static uint32_t fields(const uint8_t *p, int n) { uint32_t f = history_fields(); while (n--) f |= param_fields(p[n]); return f; }
+static void fresh(void) { close_page(); memset(ui_history(), 0, sizeof(history_t)); s_set = SETTINGS_DEFAULT; s_saves = 0; sim_state(&s_app, 0); lv_obj_clean(lv_screen_active()); ui_create(&s_set, changed); run(100); }
 
 static void swipe_wraps_around(void)
 {
   fresh();
   CHECK(ui_page() == 0);
-  for (int i = 1; i <= 4; i++) { swipe(-300); CHECK(ui_page() == i % 4); }
+  for (int i = 1; i <= PAGES; i++) { swipe(-300); CHECK(ui_page() == i % PAGES); }
   swipe(300);
-  CHECK(ui_page() == 3);
+  CHECK(ui_page() == PAGE_FAULTS);
   CHECK(s_set.page == 0);  // Błędy nie są stroną startową
   swipe(300);
-  CHECK(ui_page() == 2 && s_set.page == 2 && s_saves > 0);
+  CHECK(ui_page() == PAGE_CHART && s_set.page == PAGE_CHART && s_saves > 0);
 }
 
 static void want_follows_the_page(void)
@@ -244,6 +250,8 @@ static void want_follows_the_page(void)
   CHECK(s_want == fields(s_set.dial, SLOTS_DIAL));
   swipe(-300);
   CHECK(s_want == fields(s_set.grid, SLOTS_GRID));
+  swipe(-300);
+  CHECK(s_want == history_fields());
 }
 
 static void a_label_follows_the_value(void)
@@ -346,7 +354,7 @@ static void picker_closes_after_10_s(void)
 
 static void hold_3_s_opens_the_panel_and_not_the_picker(void)
 {
-  for (int page = 0; page < 4; page++)
+  for (int page = 0; page < PAGES; page++)
   {
     fresh();
     for (int i = 0; i < page; i++) swipe(-300);
@@ -387,7 +395,6 @@ static void language_changes_all_labels(void)
   CHECK(see("OIL") && see("COOLANT") && see("VOLTAGE") && !see("OLEJ"));
 }
 
-static uint16_t pixel(theme_id_t id) { return lv_color_to_u16(theme(id)); }
 static void theme_and_brightness_redraw(void)
 {
   fresh();
@@ -424,7 +431,7 @@ static void brightness_is_never_below_20(void)
 static void default_layout_restores_slots_only(void)
 {
   fresh();
-  s_set.big[3] = P_INTAKE; s_set.dial[0] = P_LAUNCH; s_set.grid[5] = P_LOAD;
+  s_set.big[3] = P_INTAKE; s_set.dial[0] = P_LAUNCH; s_set.grid[5] = P_LOAD; s_set.chart[1] = P_VOLT;
   s_set.light = 1; s_set.bright = 60; s_set.page = 1;
   open_panel();
   tap("przywróć domyślny");
@@ -454,6 +461,89 @@ static void overlays_fit_in_both_languages(void)
     }
 }
 
+// ---------------------------------------------------------------- wykres
+static void open_chart(void) { fresh(); for (int i = 0; i < PAGE_CHART; i++) swipe(-300); CHECK(ui_page() == PAGE_CHART); }
+static int plot_x(int i) { return PLOT_X + i * (PLOT_W - 1) / (HISTORY_LEN - 1); }
+static int plot_y(param_t p, float v) { return PLOT_Y + (int)lroundf((PLOT_H - 1) * (1 - (v - PARAMS[p].chart_min) / (PARAMS[p].chart_max - PARAMS[p].chart_min))); }
+static uint16_t dot(int i, param_t p, float v) { return s_fb[plot_y(p, v) * W + plot_x(i)]; }
+static void feed(int n, float oil, float dsg)
+{
+  while (n--) { if (isnan(oil)) s_app.car.has[F_OIL] = false; else put(F_OIL, oil); put(F_DSG, dsg); history_push(ui_history(), &s_app.car, s_app.now); }
+}
+static void redraw(void) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
+
+static void both_lines_follow_their_scales(void)
+{
+  open_chart();
+  s_set.chart[1] = P_DSG;
+  feed(HISTORY_LEN / 2, 40, 100);
+  feed(HISTORY_LEN / 2, 100, 40);
+  redraw();
+  CHECK(dot(100, P_OIL, 40) == pixel(TH_ACCENT) && dot(500, P_OIL, 100) == pixel(TH_ACCENT));
+  CHECK(dot(100, P_DSG, 100) == pixel(TH_SERIES2) && dot(500, P_DSG, 40) == pixel(TH_SERIES2));
+  CHECK(see("OLEJ") && see("max 120") && see("min 70") && see("max 115") && see("min 50") && see("-10 min") && see("teraz"));
+}
+static void a_gap_is_not_bridged(void)
+{
+  open_chart();
+  feed(200, 90, 40);
+  feed(200, NAN, 40);
+  feed(200, 90, 40);
+  redraw();
+  CHECK(dot(100, P_OIL, 92) != pixel(TH_ACCENT) && dot(100, P_OIL, 90) == pixel(TH_ACCENT));
+  CHECK(dot(300, P_OIL, 90) != pixel(TH_ACCENT) && dot(500, P_OIL, 90) == pixel(TH_ACCENT));
+}
+static void values_off_the_scale_stay_on_the_edge(void)
+{
+  open_chart();
+  feed(HISTORY_LEN, 10, 300);
+  redraw();
+  CHECK(dot(300, P_OIL, 30) == pixel(TH_ACCENT) && dot(300, P_DSG, 150) == pixel(TH_SERIES2));
+}
+static void history_grows_on_every_page(void)
+{
+  fresh();
+  for (int page = 0; page < PAGES; page++)
+  {
+    const int before = ui_history()->n;
+    for (int k = 0; k < 40; k++) { s_app.now += 50; put(F_OIL, 50); run(50); }
+    CHECK(ui_history()->n == before + 2);
+    swipe(-300);
+  }
+}
+static void a_new_sample_redraws_the_line(void)
+{
+  open_chart();
+  feed(HISTORY_LEN, 60, 40);
+  redraw();
+  for (int k = 0; k < 40; k++) { s_app.now += 1000; put(F_OIL, 130); put(F_DSG, 40); run(50); }
+  CHECK(dot(HISTORY_LEN - 10, P_OIL, 130) == pixel(TH_ACCENT));
+}
+static void chart_tiles_open_the_list_of_numbers(void)
+{
+  open_chart();
+  press(720, 300, 60);
+  CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG"));
+  tap("NAPIĘCIE");
+  CHECK(s_set.chart[1] == P_VOLT && s_set.chart[0] == P_OIL && ui_page() == PAGE_CHART);
+  CHECK(see("14.2") && see("max 15") && see("min 12") && see("11.5") && see("16"));
+}
+
+static void the_number_keeps_its_size(void)
+{
+  open_chart();
+  const lv_font_t *f[2];
+  for (int i = 0; i < 2; i++)
+  {
+    put(F_OIL, i ? 100 : 99);
+    run(100);
+    lv_obj_t *l = find(lv_screen_active(), i ? "100" : "99");
+    CHECK(l != NULL);
+    f[i] = l ? lv_obj_get_style_text_font(l, 0) : NULL;
+  }
+  CHECK(f[0] == f[1] && f[0] == &inter_76);
+}
+
 // ---------------------------------------------------------------- błędy
 static int module_index(uint8_t addr) { for (int i = 0; i < SCAN_MODULES; i++) if (SCAN_ADDR[i] == addr) return i; return -1; }
 static void codes(uint8_t addr, int n, const dtc_t *c)
@@ -472,7 +562,7 @@ static void open_faults(void)
   codes(0x01, 3, (dtc_t[]){{0x0491, 0x62, true}, {0x0492, 0x62, true}, {0x1114, 0x23, true}});
   codes(0x03, 1, (dtc_t[]){{2214, 0x23, false}});
   swipe(300);
-  CHECK(ui_page() == 3);
+  CHECK(ui_page() == PAGE_FAULTS);
 }
 static void swipe_nothing(int x, int y, uint32_t ms) { s_at = (lv_point_t){x, y}; s_down = true; run(ms); }
 #define CLEAR_X 620
@@ -482,7 +572,7 @@ static void opening_the_page_does_not_scan(void)
 {
   open_faults();
   run(5000);
-  CHECK(s_scans == 0 && s_clears == 0 && s_want == 0);
+  CHECK(s_scans == 0 && s_clears == 0 && s_want == history_fields());
   tap("SKANUJ");
   CHECK(s_scans == 1);
 }
@@ -523,7 +613,7 @@ static void holding_clear_4_s_does_not_open_the_panel(void)
   drag(CLEAR_X, 480, CLEAR_Y);  // ruch po przycisku nie zmienia strony
   s_down = false;
   run(100);
-  CHECK(ui_page() == 3 && see("16875"));
+  CHECK(ui_page() == PAGE_FAULTS && see("16875"));
 }
 
 static void buttons_are_dead_while_busy(void)
@@ -591,7 +681,7 @@ static void twelve_codes_scroll(void)
     run(800);
   }
   lv_obj_get_coords(last, &after);
-  CHECK(after.y2 < H && after.y1 > 90 && ui_page() == 3);
+  CHECK(after.y2 < H && after.y1 > 90 && ui_page() == PAGE_FAULTS);
   save("bledy-12-kodow");
 }
 
@@ -660,14 +750,16 @@ static void faults_fit_in_both_languages(void)
       }
 }
 
+static void past(uint32_t now) { app_state_t a; for (int i = HISTORY_LEN - 1; i >= 0; i--) { sim_state(&a, now - (uint32_t)i * 1000); history_push(ui_history(), &a.car, a.now); } ui_history()->started = false; }
 static void pictures(void)
 {
-  static const char *PAGE[3] = {"bieg", "zegar", "siatka"};
+  static const char *PAGE[4] = {"bieg", "zegar", "siatka", "wykres"};
   for (int light = 0; light < 2; light++)
-    for (int page = 0; page < 3; page++)
+    for (int page = 0; page <= PAGE_CHART; page++)
     {
       char name[40];
       fresh();
+      if (page == PAGE_CHART) { past(1330000); sim_state(&s_app, 1330000); }
       s_set.light = (uint8_t)light;
       s_set.page = (uint8_t)page;
       lv_obj_clean(lv_screen_active());
@@ -689,6 +781,14 @@ static void pictures(void)
     press(133, 179, 60);
     save(light ? "lista-jasna" : "lista-ciemna");
   }
+  fresh();
+  past(1330000);
+  sim_state(&s_app, 1330000);
+  s_set.page = PAGE_CHART; s_set.lang = LANG_EN; s_set.chart[0] = P_RPM; s_set.chart[1] = P_LOAD;
+  lv_obj_clean(lv_screen_active());
+  ui_create(&s_set, changed);
+  run(100);
+  save("wykres-obroty");
   for (int light = 0; light < 2; light++)
   {
     fresh();
@@ -744,6 +844,13 @@ int main(int argc, char **argv)
   RUN(brightness_is_never_below_20);
   RUN(default_layout_restores_slots_only);
   RUN(overlays_fit_in_both_languages);
+  RUN(both_lines_follow_their_scales);
+  RUN(a_gap_is_not_bridged);
+  RUN(values_off_the_scale_stay_on_the_edge);
+  RUN(history_grows_on_every_page);
+  RUN(a_new_sample_redraws_the_line);
+  RUN(chart_tiles_open_the_list_of_numbers);
+  RUN(the_number_keeps_its_size);
   RUN(opening_the_page_does_not_scan);
   RUN(clear_needs_two_full_seconds);
   RUN(sliding_off_cancels_the_clear);

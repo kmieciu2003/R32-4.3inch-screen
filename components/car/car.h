@@ -17,6 +17,7 @@ typedef struct {
   int dec;
   float step;              // zaokrąglenie na ekranie, 0 - bez
   float cold, warn, crit;  // NAN - bez progu
+  float chart_min, chart_max;  // skala wykresu: 5 linii siatki wypada na okrągłych liczbach
 } param_def_t;
 
 typedef struct { float v[F_COUNT]; uint32_t t[F_COUNT]; bool has[F_COUNT]; } car_t;
@@ -38,5 +39,6 @@ uint32_t param_fields(param_t p);  // bity 1u << r32_field_t potrzebne do pokaza
 
 void car_set(car_t *c, r32_field_t f, float v, uint32_t now);
 bool car_get(const car_t *c, r32_field_t f, uint32_t now, float *v);  // false, gdy brak albo starsza niż CAR_MAX_AGE_MS
+float car_value(const car_t *c, param_t p, uint32_t now);  // surowa liczba; NAN, gdy brak
 bool car_launch_ready(const car_t *c, uint32_t now);
 void car_show(const car_t *c, param_t p, lang_t l, uint32_t now, shown_t *out);

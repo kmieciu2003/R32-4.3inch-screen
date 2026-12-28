@@ -10,14 +10,18 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 |---|---|
 | ![Bieg](docs/img/bieg-ciemny.png) | ![Zegar](docs/img/zegar-ciemny.png) |
 | ![Siatka, motyw jasny](docs/img/siatka-jasny.png) | ![Błędy](docs/img/bledy-ciemny.png) |
-| ![Kody jednego modułu](docs/img/modul-ciemny.png) | ![Ustawienia](docs/img/panel-ciemny.png) |
+| ![Wykres](docs/img/wykres-ciemny.png) | ![Ustawienia](docs/img/panel-ciemny.png) |
+| ![Kody jednego modułu](docs/img/modul-ciemny.png) | ![Lista parametrów](docs/img/lista-ciemna.png) |
 
 ## Obsługa
-- **Machnięcie w bok** zmienia stronę: Bieg, Zegar, Siatka, Błędy.
+- **Machnięcie w bok** zmienia stronę: Bieg, Zegar, Siatka, Wykres, Błędy.
 - **Dotknięcie pola** otwiera listę 11 parametrów: obroty, prędkość, bieg, olej, DSG, płyn, napięcie, dolot,
-  obciążenie, temperatura zewnętrzna i LAUNCH. Listwa u góry przyjmuje tylko 9 wartości liczbowych.
+  obciążenie, temperatura zewnętrzna i LAUNCH. Listwa u góry i wykres przyjmują tylko 9 wartości liczbowych.
 - **Przytrzymanie 3 s** otwiera ustawienia: jasność, motyw, język (polski, angielski), powrót do domyślnego układu.
   Płytka nie reguluje podświetlenia, więc suwak przyciemnia kolory.
+- **Wykres:** dwie wartości z ostatnich 10 minut, próbka co 1 s. Lewy kafelek ma skalę po lewej i progi kreskowane,
+  prawy skalę po prawej i progi kropkowane. Przerwa w linii oznacza brak danych. Historia zbiera się na każdej stronie,
+  a po wyłączeniu zasilania zaczyna się od nowa.
 - **Błędy:** SKANUJ odczytuje 18 modułów. KASUJ działa po przytrzymaniu przez 2 s i dotyczy jednego modułu.
 - „—” oznacza brak danych. Wartość znika najpóźniej 5 s po ostatnim odczycie.
 - LAUNCH pokazuje pierwszy niespełniony warunek startu. Progi są szacunkowe, a stanu ESP ekran nie sprawdza.

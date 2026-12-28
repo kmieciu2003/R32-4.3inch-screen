@@ -6,17 +6,17 @@
 
 // Zakresy i progi z PiCAN (ui/qml/Channels.qml).
 const param_def_t PARAMS[P_COUNT] = {
-    [P_RPM] = {T_RPM, T_U_RPM, 0, 7000, 0, 50, NAN, 6000, 6500},
-    [P_SPEED] = {T_SPEED, T_U_KMH, 0, 260, 0, 0, NAN, NAN, NAN},
-    [P_LEVER] = {T_LEVER, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN},
-    [P_OIL] = {T_OIL, T_U_C, 40, 150, 0, 0, 70, 120, 135},
-    [P_DSG] = {T_DSG, T_U_C, 40, 150, 0, 0, 50, 115, 130},
-    [P_COOLANT] = {T_COOLANT, T_U_C, 40, 130, 0, 0, 70, 110, 120},
-    [P_VOLT] = {T_VOLT, T_U_V, 10, 16, 1, 0, 12.0f, 15.0f, 15.5f},
-    [P_INTAKE] = {T_INTAKE, T_U_C, -20, 80, 0, 0, NAN, 60, 70},
-    [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN},
-    [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN},
-    [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN},
+    [P_RPM] = {T_RPM, T_U_RPM, 0, 7000, 0, 50, NAN, 6000, 6500, 0, 8000},
+    [P_SPEED] = {T_SPEED, T_U_KMH, 0, 260, 0, 0, NAN, NAN, NAN, 0, 240},
+    [P_LEVER] = {T_LEVER, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0},
+    [P_OIL] = {T_OIL, T_U_C, 40, 150, 0, 0, 70, 120, 135, 30, 150},
+    [P_DSG] = {T_DSG, T_U_C, 40, 150, 0, 0, 50, 115, 130, 30, 150},
+    [P_COOLANT] = {T_COOLANT, T_U_C, 40, 130, 0, 0, 70, 110, 120, 30, 130},
+    [P_VOLT] = {T_VOLT, T_U_V, 10, 16, 1, 0, 12.0f, 15.0f, 15.5f, 10, 16},
+    [P_INTAKE] = {T_INTAKE, T_U_C, -20, 80, 0, 0, NAN, 60, 70, -20, 80},
+    [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN, 0, 100},
+    [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN, -30, 50},
+    [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0},
 };
 
 bool param_numeric(param_t p) { return p != P_LEVER && p != P_LAUNCH; }
@@ -52,6 +52,12 @@ bool car_get(const car_t *c, r32_field_t f, uint32_t now, float *v)
   }
   *v = c->v[f];
   return true;
+}
+
+float car_value(const car_t *c, param_t p, uint32_t now)
+{
+  float v;
+  return car_get(c, field_of(p), now, &v) ? v : NAN;
 }
 
 // Pierwszy niespełniony warunek startu: tekst i dopisek ("", " ?", " ↓", " ↑"). true - gotowe.

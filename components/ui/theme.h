@@ -7,7 +7,7 @@
 // przyciemnia same kolory. Po theme_set trzeba zbudować ekran od nowa.
 typedef enum {
   TH_BG, TH_PANEL, TH_BORDER, TH_TRACK, TH_SECONDARY, TH_LABEL, TH_TEXT,
-  TH_ACCENT, TH_COLD, TH_WARN, TH_CRIT, TH_OK_BG, TH_WARN_BG, TH_CRIT_BG, TH_COUNT
+  TH_ACCENT, TH_SERIES2, TH_COLD, TH_WARN, TH_CRIT, TH_OK_BG, TH_WARN_BG, TH_CRIT_BG, TH_COUNT
 } theme_id_t;
 
 void theme_set(bool light, int bright_pct);  // BRIGHT_MIN..100

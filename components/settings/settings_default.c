@@ -5,6 +5,7 @@ const settings_t SETTINGS_DEFAULT = {
     .big = {P_RPM, P_LEVER, P_SPEED, P_OIL, P_COOLANT, P_DSG, P_VOLT},
     .dial = {P_RPM, P_LEVER, P_OIL, P_DSG, P_COOLANT},
     .grid = {P_RPM, P_LEVER, P_SPEED, P_OIL, P_DSG, P_COOLANT},
+    .chart = {P_OIL, P_DSG},
     .page = 0,
     .bright = 100,
     .light = 0,

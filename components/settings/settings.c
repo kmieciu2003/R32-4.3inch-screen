@@ -4,9 +4,6 @@
 #include <nvs.h>
 #include <nvs_flash.h>
 
-#define VERSION 1  // zwiększyć przy każdej zmianie settings_t albo kolejności param_t
-
-typedef struct { uint8_t version; settings_t s; } blob_t;
 static const char *TAG = "settings";
 
 static bool ready(void)
@@ -37,18 +34,18 @@ void settings_load(settings_t *out)
   {
     return;
   }
-  blob_t b;
+  settings_blob_t b = {0};
   size_t len = sizeof(b);
-  if (nvs_get_blob(h, "ui", &b, &len) == ESP_OK && len == sizeof(b) && b.version == VERSION && settings_valid(&b.s))
+  if (nvs_get_blob(h, "ui", &b, &len) == ESP_OK && !settings_unpack(&b, len, out))
   {
-    *out = b.s;
+    ESP_LOGW(TAG, "nieznany zapis, ustawienia domyślne");
   }
   nvs_close(h);
 }
 
 void settings_save(const settings_t *s)
 {
-  const blob_t b = {.version = VERSION, .s = *s};
+  const settings_blob_t b = {.version = SETTINGS_VERSION, .s = *s};
   nvs_handle_t h;
   if (!ready() || nvs_open("r32", NVS_READWRITE, &h) != ESP_OK)
   {
