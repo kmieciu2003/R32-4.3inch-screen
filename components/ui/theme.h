@@ -1,6 +1,7 @@
 #pragma once
 #include "lvgl.h"
 #include "car.h"
+#include "settings.h"
 
 // Kolory ekranu (z PiCAN, ui/qml/Theme.qml). Podświetlenie płytki ma tylko włącz/wyłącz, więc jasność
 // przyciemnia same kolory. Po theme_set trzeba zbudować ekran od nowa.
@@ -8,8 +9,6 @@ typedef enum {
   TH_BG, TH_PANEL, TH_BORDER, TH_TRACK, TH_SECONDARY, TH_LABEL, TH_TEXT,
   TH_ACCENT, TH_COLD, TH_WARN, TH_CRIT, TH_OK_BG, TH_WARN_BG, TH_CRIT_BG, TH_COUNT
 } theme_id_t;
-
-#define BRIGHT_MIN 20
 
 void theme_set(bool light, int bright_pct);  // BRIGHT_MIN..100
 lv_color_t theme(theme_id_t id);

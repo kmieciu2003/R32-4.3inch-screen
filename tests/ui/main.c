@@ -16,6 +16,7 @@ static app_state_t s_app;
 static uint32_t s_want;
 void app_read(app_state_t *out) { *out = s_app; }
 void app_want(uint32_t fields) { s_want = fields; }
+const char *app_version(void) { return "0.1.0"; }
 bool app_scan(void) { return true; }
 bool app_clear(int module) { (void)module; return true; }
 
@@ -280,6 +281,177 @@ static void dimming_darkens_every_colour(void)
   theme_set(false, 100);
 }
 
+// ---------------------------------------------------------------- lista parametrów i panel
+static lv_obj_t *find(lv_obj_t *o, const char *text)
+{
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+  {
+    lv_obj_t *c = lv_obj_get_child(o, i);
+    if (lv_obj_is_hidden(c)) continue;
+    if (lv_obj_check_type(c, &lv_label_class) && strcmp(lv_label_get_text(c), text) == 0) return c;
+    lv_obj_t *deep = find(c, text);
+    if (deep) return deep;
+  }
+  return NULL;
+}
+static bool see(const char *text) { return find(lv_screen_active(), text) != NULL; }
+static void tap(const char *text)
+{
+  lv_obj_t *l = find(lv_screen_active(), text);
+  if (!l) { printf("     nie ma „%s\"\n", text); CHECK(!"napis na ekranie"); return; }
+  lv_area_t a;
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_get_coords(l, &a);
+  press((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2, 60);
+}
+#define PICKER "WYBIERZ PARAMETR"
+#define PANEL "USTAWIENIA"
+static void open_panel(void) { press(400, 200, 3100); }
+
+static void pick_changes_only_that_slot(void)
+{
+  fresh();
+  press(133, 179, 60);
+  CHECK(see(PICKER) && s_want == (1u << F_COUNT) - 1);
+  tap("DOLOT");
+  settings_t want = SETTINGS_DEFAULT;
+  want.big[3] = P_INTAKE;
+  CHECK(memcmp(&s_set, &want, sizeof(want)) == 0 && s_saves == 1);
+  CHECK(!see(PICKER) && see("DOLOT") && !see("OLEJ"));
+  CHECK(s_want == fields(s_set.big, SLOTS_BIG));
+}
+
+static void strip_offers_nine_values(void)
+{
+  fresh();
+  press(400, 40, 60);
+  CHECK(see(PICKER) && see("OBCIĄŻENIE") && see("ZEWN.") && !see("LAUNCH") && !see("BIEG"));
+  tap("ZAMKNIJ");
+  CHECK(!see(PICKER) && s_saves == 0);
+  press(133, 179, 60);
+  CHECK(see("LAUNCH") && see("BIEG"));
+}
+
+static void picker_closes_after_10_s(void)
+{
+  fresh();
+  press(133, 179, 60);
+  run(9000);
+  CHECK(see(PICKER));
+  run(1200);
+  CHECK(!see(PICKER) && s_saves == 0);
+}
+
+static void hold_3_s_opens_the_panel_and_not_the_picker(void)
+{
+  for (int page = 0; page < 4; page++)
+  {
+    fresh();
+    for (int i = 0; i < page; i++) swipe(-300);
+    press(133, 179, 3100);
+    CHECK(see(PANEL) && !see(PICKER));
+    tap("ZAMKNIJ");
+    CHECK(!see(PANEL) && ui_page() == page);
+  }
+}
+
+static void hold_2_9_s_does_not_open_the_panel(void)
+{
+  fresh();
+  press(133, 179, 2900);
+  CHECK(!see(PANEL) && see(PICKER));
+}
+
+static void panel_closes_after_30_s_without_touch(void)
+{
+  fresh();
+  open_panel();
+  run(29000);
+  CHECK(see(PANEL));
+  press(30, 300, 60);
+  run(29000);
+  CHECK(see(PANEL));
+  run(1500);
+  CHECK(!see(PANEL));
+}
+
+static void language_changes_all_labels(void)
+{
+  fresh();
+  open_panel();
+  tap("English");
+  CHECK(s_set.lang == LANG_EN && s_saves == 1 && see("SETTINGS") && see("Brightness") && !see(PANEL));
+  tap("CLOSE");
+  CHECK(see("OIL") && see("COOLANT") && see("VOLTAGE") && !see("OLEJ"));
+}
+
+static uint16_t pixel(theme_id_t id) { return lv_color_to_u16(theme(id)); }
+static void theme_and_brightness_redraw(void)
+{
+  fresh();
+  open_panel();
+  tap("jasny");
+  CHECK(s_set.light == 1 && see(PANEL));
+  theme_set(true, 100);
+  CHECK(s_fb[5 * W + 400] == pixel(TH_BG));
+  lv_obj_t *l = find(lv_screen_active(), PANEL);
+  CHECK(lv_color_eq(lv_obj_get_style_text_color(l, 0), theme(TH_TEXT)));
+}
+
+static void drag(int from, int to, int y)
+{
+  s_at = (lv_point_t){from, y};
+  s_down = true;
+  run(60);
+  for (int i = 1; i <= 10; i++) { s_at.x = from + (to - from) * i / 10; run(20); }
+}
+static void brightness_is_never_below_20(void)
+{
+  fresh();
+  open_panel();
+  drag(650, 60, 127);
+  CHECK(s_set.bright == 100 && see("20%"));  // zmiana dopiero po puszczeniu
+  s_down = false;
+  run(100);
+  CHECK(s_set.bright == 20 && s_saves == 1 && see(PANEL));
+  theme_set(false, 20);
+  CHECK(s_fb[90 * W + 400] == pixel(TH_PANEL));
+  theme_set(false, 100);
+}
+
+static void default_layout_restores_slots_only(void)
+{
+  fresh();
+  s_set.big[3] = P_INTAKE; s_set.dial[0] = P_LAUNCH; s_set.grid[5] = P_LOAD;
+  s_set.light = 1; s_set.bright = 60; s_set.page = 1;
+  open_panel();
+  tap("przywróć domyślny");
+  settings_t want = SETTINGS_DEFAULT;
+  want.light = 1; want.bright = 60; want.page = 1;
+  CHECK(memcmp(&s_set, &want, sizeof(want)) == 0 && s_saves == 1);
+}
+
+static void overlays_fit_in_both_languages(void)
+{
+  for (int lang = 0; lang < LANG_COUNT; lang++)
+    for (int k = 0; k < 6; k++)
+    {
+      s_what = "lista albo panel";
+      fresh();
+      s_set.lang = (uint8_t)lang;
+      if (k == 1) memset(&s_app.car, 0, sizeof(s_app.car));
+      if (k == 2) { good_launch(); }
+      s_app.log = (log_state_t)(k % 4);
+      strcpy(s_app.log_file, "r32_0001.mlg");
+      if (k == 1) memset(s_app.up, 0, sizeof(s_app.up));
+      press(133, 179, 60);
+      check_labels(lv_screen_active());
+      run(10500);
+      open_panel();
+      check_labels(lv_screen_active());
+    }
+}
+
 static void pictures(void)
 {
   static const char *PAGE[3] = {"bieg", "zegar", "siatka"};
@@ -296,6 +468,19 @@ static void pictures(void)
       snprintf(name, sizeof(name), "%s-%s", PAGE[page], light ? "jasny" : "ciemny");
       save(name);
     }
+  for (int light = 0; light < 2; light++)
+  {
+    fresh();
+    s_set.light = (uint8_t)light;
+    s_set.bright = light ? 100 : 76;
+    s_app.log = LOG_REC;
+    strcpy(s_app.log_file, "r32_0001.mlg");
+    open_panel();
+    save(light ? "panel-jasny" : "panel-ciemny");
+    tap("ZAMKNIJ");
+    press(133, 179, 60);
+    save(light ? "lista-jasna" : "lista-ciemna");
+  }
   theme_set(false, 100);
 }
 
@@ -326,6 +511,17 @@ int main(int argc, char **argv)
   RUN(want_follows_the_page);
   RUN(a_label_follows_the_value);
   RUN(dimming_darkens_every_colour);
+  RUN(pick_changes_only_that_slot);
+  RUN(strip_offers_nine_values);
+  RUN(picker_closes_after_10_s);
+  RUN(hold_3_s_opens_the_panel_and_not_the_picker);
+  RUN(hold_2_9_s_does_not_open_the_panel);
+  RUN(panel_closes_after_30_s_without_touch);
+  RUN(language_changes_all_labels);
+  RUN(theme_and_brightness_redraw);
+  RUN(brightness_is_never_below_20);
+  RUN(default_layout_restores_slots_only);
+  RUN(overlays_fit_in_both_languages);
   RUN(pictures);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

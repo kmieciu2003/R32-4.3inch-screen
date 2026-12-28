@@ -34,9 +34,26 @@ static void lvgl_start(void)
 static settings_t s_settings;
 static uint32_t s_frames;
 
-static void settings_changed(const settings_t *s) { (void)s; }
+static int64_t s_save_at;  // 0 - nie ma czego zapisać
+
+static void settings_changed(const settings_t *s)
+{
+  (void)s;
+  s_save_at = esp_timer_get_time() + 1000000;  // seria zmian to jeden zapis
+}
+
 static void on_frame(lv_event_t *e) { (void)e; s_frames++; }
-static void on_tick(lv_timer_t *t) { (void)t; ui_tick(); }
+
+static void on_tick(lv_timer_t *t)
+{
+  (void)t;
+  ui_tick();
+  if (s_save_at != 0 && esp_timer_get_time() >= s_save_at)
+  {
+    s_save_at = 0;
+    settings_save(&s_settings);
+  }
+}
 
 static void on_report(lv_timer_t *t)
 {
@@ -51,7 +68,7 @@ static void on_report(lv_timer_t *t)
 
 void app_main(void)
 {
-  s_settings = SETTINGS_DEFAULT;
+  settings_load(&s_settings);
   app_start();
   board_init();
   lvgl_start();

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 
 // Ustawienia zapamiętywane między włączeniami. Wartości pól to param_t (car.h).
@@ -14,4 +15,10 @@ typedef struct {
   uint8_t lang;    // lang_t
 } settings_t;
 
+#define BRIGHT_MIN 20
+
 extern const settings_t SETTINGS_DEFAULT;
+
+bool settings_valid(const settings_t *s);
+void settings_load(settings_t *out);        // z NVS; brak, zły albo nieznany zapis: SETTINGS_DEFAULT
+void settings_save(const settings_t *s);    // zapis do flash, kilka ms

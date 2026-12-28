@@ -1,19 +1,62 @@
 #include "ui.h"
 #include "app.h"
 #include "pages.h"
+#include "panel.h"
+#include "picker.h"
 #include "theme.h"
 #include "widgets.h"
+
+#define HOLD_MS 3000
+#define PICKER_IDLE_MS 10000
+#define PANEL_IDLE_MS 30000
+#define ALL_FIELDS ((1u << F_COUNT) - 1)
+
+typedef enum { V_PAGE, V_PICKER, V_PANEL } view_t;
 
 static settings_t *s_set;
 static void (*s_changed)(const settings_t *);
 static int s_page;
+static view_t s_view;
+static int s_slot;       // pole, dla którego otwarto listę
+static bool s_restored;  // właśnie przywrócono układ
 static bool s_rebuild;
 static lv_obj_t *s_root, *s_log, *s_sim;
 static app_state_t s_app;  // duży: nie na stosie
 
-static void on_tap(int slot) { (void)slot; }
+// Budowa usuwa obiekty, więc nigdy nie dzieje się w ich własnych zdarzeniach: tam tylko show().
+static void show(view_t v)
+{
+  s_view = v;
+  s_rebuild = true;
+}
 
-// Usuwa obiekty strony, więc nigdy z ich własnych zdarzeń (tam: s_rebuild = true).
+static void on_tap(int slot)
+{
+  s_slot = slot;
+  show(V_PICKER);
+}
+
+static void on_picked(param_t p)
+{
+  int n;
+  uint8_t *params = page_params(s_set, s_page, &n);
+  if (p < P_COUNT && s_slot < n && params[s_slot] != p)
+  {
+    params[s_slot] = (uint8_t)p;
+    s_changed(s_set);
+  }
+  show(V_PAGE);
+}
+
+static void on_setting(bool restored)
+{
+  s_restored = restored;
+  s_changed(s_set);
+  show(V_PANEL);
+}
+
+static void on_closed(void) { show(V_PAGE); }
+
 static void build(void)
 {
   s_rebuild = false;
@@ -26,7 +69,23 @@ static void build(void)
     lv_obj_delete(s_root);
   }
   s_root = box_create(scr, 0, 0, lv_pct(100), lv_pct(100));
-  pages_create(s_root, s_page, s_set, on_tap);
+  lv_obj_set_event_bubble(s_root, true);  // przytrzymanie pola ma dojść do on_hold
+  uint32_t want = ALL_FIELDS;
+  if (s_view == V_PAGE)
+  {
+    pages_create(s_root, s_page, s_set, on_tap);
+    want = pages_fields();
+  }
+  else if (s_view == V_PICKER)
+  {
+    int n;
+    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == 0 && s_slot == 0, s_set->lang, on_picked);
+  }
+  else
+  {
+    panel_create(s_root, s_set, s_restored, on_setting, on_closed);
+  }
+  s_restored = false;
   s_log = box_create(s_root, 787, 3, 10, 10);
   lv_obj_set_style_radius(s_log, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(s_log, LV_OPA_COVER, 0);
@@ -34,7 +93,7 @@ static void build(void)
   s_sim = label_create(s_root, &inter_20, theme(TH_WARN));
   lv_label_set_text(s_sim, tr(s_set->lang, T_SIM));
   lv_obj_align(s_sim, LV_ALIGN_BOTTOM_MID, 0, 1);
-  app_want(pages_fields());
+  app_want(want);
   ui_tick();
 }
 
@@ -42,6 +101,10 @@ static void on_gesture(lv_event_t *e)
 {
   (void)e;
   lv_indev_t *finger = lv_indev_active();
+  if (s_view != V_PAGE)
+  {
+    return;
+  }
   const lv_dir_t dir = lv_indev_get_gesture_dir(finger);
   if (dir != LV_DIR_LEFT && dir != LV_DIR_RIGHT)
   {
@@ -54,7 +117,17 @@ static void on_gesture(lv_event_t *e)
     s_set->page = (uint8_t)s_page;
     s_changed(s_set);
   }
-  s_rebuild = true;
+  show(V_PAGE);
+}
+
+static void on_hold(lv_event_t *e)
+{
+  (void)e;
+  if (s_view == V_PAGE)
+  {
+    lv_indev_wait_release(lv_indev_active());  // puszczenie palca nie otworzy listy
+    show(V_PANEL);
+  }
 }
 
 void ui_create(settings_t *s, void (*changed)(const settings_t *))
@@ -63,24 +136,41 @@ void ui_create(settings_t *s, void (*changed)(const settings_t *))
   s_changed = changed;
   s_page = s->page;
   s_root = NULL;
+  s_view = V_PAGE;
+  for (lv_indev_t *i = lv_indev_get_next(NULL); i != NULL; i = lv_indev_get_next(i))
+  {
+    lv_indev_set_long_press_time(i, HOLD_MS);
+  }
   lv_obj_t *scr = lv_screen_active();
   lv_obj_set_scrollable(scr, false);
   lv_obj_remove_event_cb(scr, on_gesture);
   lv_obj_add_event_cb(scr, on_gesture, LV_EVENT_GESTURE, NULL);
+  lv_obj_remove_event_cb(scr, on_hold);
+  lv_obj_add_event_cb(scr, on_hold, LV_EVENT_LONG_PRESSED, NULL);
   build();
 }
 
 void ui_tick(void)
 {
+  const uint32_t idle = lv_display_get_inactive_time(NULL);
+  if (!s_rebuild && ((s_view == V_PICKER && idle > PICKER_IDLE_MS) || (s_view == V_PANEL && idle > PANEL_IDLE_MS)))
+  {
+    show(V_PAGE);
+  }
   if (s_rebuild)
   {
     build();
     return;
   }
   app_read(&s_app);
-  pages_update(&s_app);
-  lv_obj_set_hidden(s_log, s_app.log != LOG_REC);
-  lv_obj_set_hidden(s_sim, !s_app.sim);
+  switch (s_view)
+  {
+  case V_PAGE: pages_update(&s_app); break;
+  case V_PICKER: picker_update(&s_app); break;
+  case V_PANEL: panel_update(&s_app); break;
+  }
+  lv_obj_set_hidden(s_log, s_app.log != LOG_REC || s_view == V_PANEL);
+  lv_obj_set_hidden(s_sim, !s_app.sim || s_view != V_PAGE);
 }
 
 int ui_page(void) { return s_page; }

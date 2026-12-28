@@ -37,9 +37,7 @@ static int cap(const lv_font_t *f)
   return 17;
 }
 
-// Największa czcionka nie większa niż `from`, w której mieszczą się oba teksty (sample: najdłuższa spodziewana
-// wartość, żeby liczba nie zmieniała wielkości przy 99 -> 100).
-static const lv_font_t *fit(const char *text, const char *sample, int width, const lv_font_t *from)
+const lv_font_t *font_fit(const char *text, const char *sample, int width, const lv_font_t *from)
 {
   int i = 0;
   while (FONTS[i] != from)
@@ -81,10 +79,7 @@ lv_obj_t *label_create(lv_obj_t *parent, const lv_font_t *font, lv_color_t color
   return l;
 }
 
-typedef enum { LEFT, MIDDLE, RIGHT } anchor_t;
-
-// Tekst z linią pisma na wysokości `base` (współrzędne pola).
-static void put(lv_obj_t *l, const char *t, const lv_font_t *f, int x, int base, anchor_t a)
+void label_put(lv_obj_t *l, const char *t, const lv_font_t *f, int x, int base, anchor_t a)
 {
   const int w = text_width(t, f);
   const int b = lv_obj_get_style_border_width(lv_obj_get_parent(l), 0);
@@ -106,6 +101,23 @@ static void rect(lv_obj_t *o, lv_color_t c, int radius)
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(o, c, 0);
   lv_obj_set_style_radius(o, radius, 0);
+}
+
+void card_style(lv_obj_t *o, bool on)
+{
+  rect(o, theme(on ? TH_OK_BG : TH_PANEL), 14);
+  lv_obj_set_style_border_width(o, BORDER, 0);
+  lv_obj_set_style_border_color(o, theme(on ? TH_ACCENT : TH_BORDER), 0);
+}
+
+lv_obj_t *button_create(lv_obj_t *parent, int x, int y, int w, int h, bool on)
+{
+  // Położenie jak na rysunku, także wewnątrz karty z ramką.
+  const int b = lv_obj_get_style_border_width(parent, 0);
+  lv_obj_t *o = box_create(parent, x - b, y - b, w, h);
+  card_style(o, on);
+  lv_obj_set_clickable(o, true);
+  return o;
 }
 
 static lv_obj_t *arc_create(lv_obj_t *parent, int cx, int cy, int radius, int width, lv_color_t c)
@@ -139,12 +151,11 @@ void widget_create(widget_t *w, widget_kind_t kind, lv_obj_t *parent, const lv_a
   w->on_tap = on_tap;
   w->box = box_create(parent, at->x1, at->y1, w->w, w->h);
   lv_obj_set_clickable(w->box, true);
+  lv_obj_set_event_bubble(w->box, true);  // długie przytrzymanie obsługuje ekran (ui.c)
   lv_obj_add_event_cb(w->box, clicked, LV_EVENT_CLICKED, w);
   if (kind == W_TILE)
   {
-    rect(w->box, theme(TH_PANEL), 14);
-    lv_obj_set_style_border_width(w->box, BORDER, 0);
-    lv_obj_set_style_border_color(w->box, theme(TH_BORDER), 0);
+    card_style(w->box, false);
     w->track = box_create(w->box, PAD - BORDER, w->h - 20 - BORDER, w->w - 2 * PAD, 8);
     rect(w->track, theme(TH_TRACK), 4);
     w->bar = box_create(w->track, 0, 0, 0, 8);
@@ -224,23 +235,23 @@ static void draw_tile(widget_t *w, const shown_t *s, const char *sample)
 {
   const char *name = tr(w->lang, PARAMS[w->p].label), *unit = s->valid ? tr(w->lang, PARAMS[w->p].unit) : "";
   const int room = w->w - 2 * PAD, base = w->h - 40;
-  const lv_font_t *f = fit(s->text, sample, room, w->h >= 200 ? &inter_104 : &inter_92);
+  const lv_font_t *f = font_fit(s->text, sample, room, w->h >= 200 ? &inter_104 : &inter_92);
   const lv_font_t *lf = text_width(name, &inter_24) <= room ? &inter_24 : &inter_20;
-  put(w->label, name, lf, PAD, 36, LEFT);
-  put(w->value, s->text, f, PAD - 2, base, LEFT);
+  label_put(w->label, name, lf, PAD, 36, LEFT);
+  label_put(w->value, s->text, f, PAD - 2, base, LEFT);
   // Jednostka: za wartością, a gdy tam ciasno - obok nazwy albo pod nią. Miejsce nie zależy od bieżącej liczby.
   const int uw = text_width(unit, &inter_24), widest = LV_MAX(text_width(sample, f), text_width(s->text, f));
   if (widest + 10 + uw <= room)
   {
-    put(w->unit, unit, &inter_24, PAD - 2 + text_width(s->text, f) + 10, base, LEFT);
+    label_put(w->unit, unit, &inter_24, PAD - 2 + text_width(s->text, f) + 10, base, LEFT);
   }
   else if (text_width(name, lf) + 10 + uw <= room)
   {
-    put(w->unit, unit, &inter_24, w->w - PAD, 36, RIGHT);
+    label_put(w->unit, unit, &inter_24, w->w - PAD, 36, RIGHT);
   }
   else
   {
-    put(w->unit, unit, &inter_24, PAD, 64, LEFT);
+    label_put(w->unit, unit, &inter_24, PAD, 64, LEFT);
   }
   // Cały kafelek zmienia kolor na progu; LAUNCH „jeszcze nie" to nie alarm, wystarczy kolor tekstu.
   const bool alarm = param_numeric(w->p) && (s->zone == Z_WARN || s->zone == Z_CRIT), ok = s->zone == Z_OK;
@@ -258,12 +269,12 @@ static void draw_center(widget_t *w, const shown_t *s, const char *sample)
   const bool lever = w->p == P_LEVER;
   const char big[2] = {s->gear ? s->gear : s->lever, 0}, letter[2] = {s->gear ? s->lever : 0, 0};
   const char *text = lever && s->lever ? big : s->text;
-  const lv_font_t *f = fit(text, sample, w->w - 2 * PAD, &inter_250);
+  const lv_font_t *f = font_fit(text, sample, w->w - 2 * PAD, &inter_250);
   const int middle = w->w / 2, base = f == &inter_250 ? 216 : 125 + cap(f) / 2;
-  put(w->value, text, f, letter[0] ? middle + 14 : middle, base, MIDDLE);
-  put(w->small, letter, &inter_76, 8, 62, LEFT);
-  put(w->label, lever ? "" : tr(w->lang, PARAMS[w->p].label), &inter_24, middle, 26, MIDDLE);
-  put(w->unit, s->valid ? tr(w->lang, PARAMS[w->p].unit) : "", &inter_24, middle, f == &inter_250 ? 242 : base + 40, MIDDLE);
+  label_put(w->value, text, f, letter[0] ? middle + 14 : middle, base, MIDDLE);
+  label_put(w->small, letter, &inter_76, 8, 62, LEFT);
+  label_put(w->label, lever ? "" : tr(w->lang, PARAMS[w->p].label), &inter_24, middle, 26, MIDDLE);
+  label_put(w->unit, s->valid ? tr(w->lang, PARAMS[w->p].unit) : "", &inter_24, middle, f == &inter_250 ? 242 : base + 40, MIDDLE);
 }
 
 static void draw_plain(widget_t *w, const shown_t *s, const char *sample)
@@ -279,25 +290,25 @@ static void draw_plain(widget_t *w, const shown_t *s, const char *sample)
     snprintf(caption, sizeof(caption), "%s %s", tr(w->lang, d->label), tr(w->lang, d->unit));
     caption[strlen(caption) - (d->unit == T_EMPTY)] = '\0';
   }
-  const lv_font_t *f = fit(s->text, sample, w->w - 2 * PAD, &inter_92);
-  put(w->value, s->text, f, w->w / 2, 40 + cap(f) / 2, MIDDLE);
-  put(w->unit, caption, &inter_24, w->w / 2, 108, MIDDLE);
+  const lv_font_t *f = font_fit(s->text, sample, w->w - 2 * PAD, &inter_92);
+  label_put(w->value, s->text, f, w->w / 2, 40 + cap(f) / 2, MIDDLE);
+  label_put(w->unit, caption, &inter_24, w->w / 2, 108, MIDDLE);
 }
 
 static void draw_dial(widget_t *w, const shown_t *s, const char *sample)
 {
   const bool n = param_numeric(w->p);
-  const lv_font_t *f = fit(s->text, sample, n ? 290 : 400, &inter_104);
-  put(w->value, s->text, f, 212, 224 + cap(f) / 2, MIDDLE);
-  put(w->unit, s->valid ? tr(w->lang, PARAMS[w->p].unit) : "", &inter_24, 212, 306, MIDDLE);
-  put(w->label, tr(w->lang, PARAMS[w->p].label), &inter_24, 212, 424, MIDDLE);
+  const lv_font_t *f = font_fit(s->text, sample, n ? 290 : 400, &inter_104);
+  label_put(w->value, s->text, f, 212, 224 + cap(f) / 2, MIDDLE);
+  label_put(w->unit, s->valid ? tr(w->lang, PARAMS[w->p].unit) : "", &inter_24, 212, 306, MIDDLE);
+  label_put(w->label, tr(w->lang, PARAMS[w->p].label), &inter_24, 212, 424, MIDDLE);
   lv_obj_set_style_arc_color(w->arc, theme_zone(s->zone, TH_ACCENT), LV_PART_INDICATOR);
 }
 
 static void draw_strip(widget_t *w, const shown_t *s)
 {
-  put(w->label, tr(w->lang, PARAMS[w->p].label), &inter_24, 18, 30, LEFT);
-  put(w->value, s->text, &inter_32, 780, 31, RIGHT);
+  label_put(w->label, tr(w->lang, PARAMS[w->p].label), &inter_24, 18, 30, LEFT);
+  label_put(w->value, s->text, &inter_32, 780, 31, RIGHT);
 }
 
 static lv_color_t segment_color(const widget_t *w, int i, bool on, zone_t zone)

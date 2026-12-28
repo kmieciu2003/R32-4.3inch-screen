@@ -4,7 +4,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../../tools/env.sh"
 mkdir -p work/ui; rm -f work/ui/*.ppm work/ui/*.png
 { cmake -S tests/ui -B work/ui/build -G Ninja && cmake --build work/ui/build; } > work/ui/build.log 2>&1 ||
-  { grep -E 'error|undefined|FAILED' work/ui/build.log | head -20; exit 1; }
+  { grep -E 'error:|undefined reference|CMake Error' work/ui/build.log | cut -c1-240 | head -20; exit 1; }
 work/ui/build/ui_test work/ui labels > work/ui/labels.log 2>&1 & labels=$!
 work/ui/build/ui_test work/ui; rc=$?
 wait $labels || rc=1

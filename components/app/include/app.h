@@ -19,3 +19,4 @@ void app_read(app_state_t *out);  // kopia pod blokadą
 void app_want(uint32_t fields);   // pola widoczne na stronie: bity 1u << r32_field_t
 bool app_scan(void);
 bool app_clear(int module);       // indeks w SCAN_ADDR
+const char *app_version(void);

@@ -29,3 +29,15 @@ void widget_update(widget_t *w, const shown_t *s);  // rusza tylko to, co się z
 lv_obj_t *box_create(lv_obj_t *parent, int x, int y, int w, int h);  // goły prostokąt, bez klikania
 lv_obj_t *label_create(lv_obj_t *parent, const lv_font_t *font, lv_color_t color);
 int text_width(const char *t, const lv_font_t *f);
+
+// Karta z ramką; on: wybrana. Przycisk to karta, którą można dotknąć.
+void card_style(lv_obj_t *o, bool on);
+lv_obj_t *button_create(lv_obj_t *parent, int x, int y, int w, int h, bool on);
+
+// Tekst z linią pisma na wysokości base, we współrzędnych rodzica z ramką włącznie. Pusty tekst ukrywa napis.
+typedef enum { LEFT, MIDDLE, RIGHT } anchor_t;
+void label_put(lv_obj_t *l, const char *t, const lv_font_t *f, int x, int base, anchor_t a);
+
+// Największa czcionka nie większa niż from, w której mieszczą się oba teksty (sample: najdłuższa spodziewana
+// wartość, żeby liczba nie zmieniała wielkości przy 99 -> 100).
+const lv_font_t *font_fit(const char *text, const char *sample, int width, const lv_font_t *from);

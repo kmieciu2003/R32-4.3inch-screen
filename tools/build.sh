@@ -7,5 +7,5 @@ if idf.py -B "build-$kind" -D SDKCONFIG="build-$kind/sdkconfig" -D IDF_TARGET=es
   grep -E 'warning:' "work/build-$kind.log" | grep -v managed_components || true
   grep -E 'Project build complete|bytes. Smallest' "work/build-$kind.log"
 else
-  grep -nE 'error|Error|undefined' "work/build-$kind.log" | head -20; tail -3 "work/build-$kind.log"; exit 1
+  grep -E 'error:|undefined reference|CMake Error|requirements list' "work/build-$kind.log" | cut -c1-240 | head -20; exit 1
 fi
