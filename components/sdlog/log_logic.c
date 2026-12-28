@@ -1,6 +1,7 @@
 #include "log_logic.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
@@ -32,7 +33,7 @@ log_act_t log_step(log_logic_t *l, bool card, bool write_ok, uint64_t free_kb)
 
 int log_next_number(int next, const char *name)
 {
-  if (next < 0 || strlen(name) != 12 || strncasecmp(name, "r32_", 4) != 0 || strcasecmp(name + 8, ".mlg") != 0)
+  if (next < 0 || strlen(name) != 12 || strncasecmp(name, "r32_", 4) != 0 || (strcasecmp(name + 8, ".mlg") != 0 && strcasecmp(name + 8, ".csv") != 0))
   {
     return next;
   }
@@ -46,6 +47,22 @@ int log_next_number(int next, const char *name)
     n = n * 10 + name[i] - '0';
   }
   return n >= 9999 ? -1 : n >= next ? n + 1 : next;
+}
+
+const char RAW_HEADER[] = "czas,modul,grupa,trojki f/a/b\n";
+
+int log_raw_line(char out[RAW_LINE_MAX], const r32_raw_t *r, uint32_t t0)
+{
+  static const char *const NAME[R32_CHANNELS] = {"silnik", "zegary", "DSG"};
+  const uint32_t t = r->t - t0;
+  int n = snprintf(out, RAW_LINE_MAX, "%lu.%03lu,%s,%d", (unsigned long)(t / 1000), (unsigned long)(t % 1000), NAME[r->ch], r->group);
+  for (int i = 0; i + 2 < r->len; i += 3)
+  {
+    n += snprintf(out + n, (size_t)(RAW_LINE_MAX - n), "%c%02X/%d/%d", i == 0 ? ',' : ';', r->d[i], r->d[i + 1], r->d[i + 2]);
+  }
+  out[n++] = '\n';
+  out[n] = '\0';
+  return n;
 }
 
 void log_row(const car_t *c, const bool up[R32_CHANNELS], uint32_t now, float out[LOG_N])

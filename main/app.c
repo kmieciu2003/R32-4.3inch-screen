@@ -4,6 +4,7 @@
 #include <esp_app_desc.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <stdatomic.h>
 #include <string.h>
@@ -54,9 +55,25 @@ static bool locked(bool scan, int module)
 }
 bool app_scan(void) { return locked(true, 0); }
 bool app_clear(int module) { return locked(false, module); }
+bool app_take_raw(r32_raw_t *raw) { (void)raw; return false; }
+unsigned app_raw_lost(void) { return 0; }
 #else
 static atomic_bool s_scan;
 static atomic_int s_clear = -1;
+#define RAW_QUEUE 128  // kilka sekund odczytów, gdy karta się zatnie
+static QueueHandle_t s_raw;
+static atomic_uint s_raw_lost;
+
+void app_put_raw(const r32_raw_t *raw)
+{
+  if (s_log_all && xQueueSend(s_raw, raw, 0) != pdTRUE)
+  {
+    s_raw_lost++;
+  }
+}
+
+bool app_take_raw(r32_raw_t *raw) { return xQueueReceive(s_raw, raw, 0) == pdTRUE; }
+unsigned app_raw_lost(void) { return s_raw_lost; }
 
 void app_read(app_state_t *out)
 {
@@ -111,6 +128,8 @@ void app_start(void)
   s_lock = xSemaphoreCreateMutex();
   configASSERT(s_lock != NULL);
 #if !R32_SIM
+  s_raw = xQueueCreate(RAW_QUEUE, sizeof(r32_raw_t));
+  configASSERT(s_raw != NULL);
   can_task_start();
 #endif
   log_task_start();

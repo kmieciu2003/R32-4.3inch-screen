@@ -48,8 +48,32 @@ static void every_engine_group_comes_back_in_time_when_logging(void)
   {
     int last = 0, gap = 0;
     for (int i = 0; i < n; i++) if (g[i] == ALL_GROUPS[k]) { gap = i - last > gap ? i - last : gap; last = i; }
-    CHECK(gap > 0 && gap <= 27 && (g[last] == ALL_GROUPS[k]));
+    CHECK(gap > 0 && gap <= 32 && (g[last] == ALL_GROUPS[k]));
   }
+}
+
+static r32_raw_t s_raw[5000];
+static int s_raw_n;
+static void on_raw(void *ctx, const r32_raw_t *r) { (void)ctx; if (s_raw_n < 5000) s_raw[s_raw_n++] = *r; }
+static void unknown_groups_are_surveyed_for_the_raw_log(void)
+{
+  reset(0, true);
+  s_r.raw = on_raw;
+  s_raw_n = 0;
+  run(60000);
+  CHECK(count_group(1, 20) > 50 && count_group(1, 21) > 50);  // cofanie zapłonu: najczęściej
+  static const uint8_t SOME[] = {8, 26, 27, 32, 90, 93, 99, 110, 120, 124};
+  for (unsigned i = 0; i < sizeof(SOME); i++) CHECK(count_group(1, SOME[i]) >= 2);
+  for (int g = 5; g <= 18; g++) CHECK(count_group(2, (uint8_t)g) >= 2);
+  static const uint8_t NEVER[] = {17, 80, 81, 82};  // 17 zerwała połączenie w aucie, reszta to teksty
+  for (unsigned i = 0; i < sizeof(NEVER); i++) CHECK(count_group(1, NEVER[i]) == 0);
+  bool found = false;
+  for (int i = 0; i < s_raw_n; i++)
+    found |= s_raw[i].ch == R32_ENGINE && s_raw[i].group == 2 && s_raw[i].len == 12 && s_raw[i].d[9] == 0x19 && s_raw[i].d[10] == 43 && s_raw[i].t > 0;
+  CHECK(found && setups(0x01, NULL, 9) == 1 && setups(0x02, NULL, 9) == 1);
+  reset((1u << (F_TRIM2 + 1)) - 1, false);
+  run(5000);
+  CHECK(count_group(1, 20) == 0 && count_group(1, 90) == 0 && count_group(2, 11) == 0);
 }
 
 static void groups_only_for_the_log_are_not_read_without_it(void)
@@ -303,6 +327,7 @@ int main(void)
 {
   RUN(all_fields_arrive_when_logging);
   RUN(every_engine_group_comes_back_in_time_when_logging);
+  RUN(unknown_groups_are_surveyed_for_the_raw_log);
   RUN(groups_only_for_the_log_are_not_read_without_it);
   RUN(unwanted_channels_are_closed);
   RUN(only_needed_groups_are_read);

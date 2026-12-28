@@ -48,7 +48,11 @@ mówią, czy połączenie wtedy działało.
 Plik ma 35 pól: wszystkie wartości z ekranu oraz bieg przygotowany, czas wtrysku, dwie dodatkowe temperatury DSG, obroty wałków,
 przepustnicę, kąt zapłonu, temperatury spalin, ciśnienie powietrza i paliwo w baku. **Jeszcze niepotwierdzone w jeździe:**
 `Throttle`, `Ignition`, `Exhaust 1/2`, `Air pressure` i `Tank`. Podczas logu silnik ma więcej grup do odczytania,
-więc obroty odświeżają się o ok. jedną trzecią rzadziej, a wolne pola co kilka sekund.
+więc obroty odświeżają się o ok. połowę rzadziej, a wolne pola co kilka sekund.
+
+Obok powstaje `r32_0001.csv` z **surowymi odpowiedziami** modułów (`czas,modul,grupa,wzór/a/b;…`, format nagrań PiCAN). Są w nim
+także grupy o nieznanym jeszcze znaczeniu, czytane po jednej w każdym obiegu: silnik 20 i 21 (prawdopodobnie cofanie zapłonu
+sześciu cylindrów) najczęściej, reszta silnika i DSG po kolei. Służy do rozpoznawania nowych parametrów.
 
 `python3 tools/mlgcheck.py <katalog>` sprawdza sumy kontrolne i odstępy.
 

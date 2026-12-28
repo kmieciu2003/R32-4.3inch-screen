@@ -217,6 +217,12 @@ static void on_value(void *ctx, r32_field_t f, float v)
   app_put_value(f, v);
 }
 
+static void on_raw(void *ctx, const r32_raw_t *raw)
+{
+  (void)ctx;
+  app_put_raw(raw);
+}
+
 // Ramka wstrzymana przez T3 (kilka ms) ma wyjść o czasie, a nie po całym takcie systemu.
 static void wake_for(const tp20_t *tp, uint32_t now, int32_t *wait)
 {
@@ -342,6 +348,7 @@ void can_task_start(void)
   s_rx = xQueueCreate(RX_QUEUE, sizeof(tp20_frame_t));
   configASSERT(s_rx != NULL);
   r32_init(&s_r32, on_value, NULL);
+  s_r32.raw = on_raw;
   scan_init(&s_scan, &s_r32);
   const esp_timer_create_args_t wake = {.callback = on_wake, .name = "can_wake"};
   ESP_ERROR_CHECK(esp_timer_create(&wake, &s_wake));

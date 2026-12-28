@@ -19,6 +19,11 @@ enum { LEVER_P, LEVER_R, LEVER_N, LEVER_D, LEVER_S, LEVER_M };  // F_LEVER; "TT"
 // F_GEAR (załączony), F_GEAR_REQ (zadany, wyprzedza załączenie o 0,5-2,5 s): 1..6, 0 = P/N, -1 = R
 typedef void (*r32_value_fn)(void *ctx, r32_field_t f, float v);
 
+// Każda przyjęta odpowiedź bloku pomiarowego, bez przeliczania (surowy log).
+#define RAW_BYTES 24  // 8 pól po 3 bajty: wzór, a, b
+typedef struct { uint32_t t; uint8_t ch, group, len, d[RAW_BYTES]; } r32_raw_t;
+typedef void (*r32_raw_fn)(void *ctx, const r32_raw_t *raw);
+
 enum { R32_ENGINE, R32_CLUSTER, R32_DSG, R32_CHANNELS };
 
 typedef struct {
@@ -43,6 +48,7 @@ typedef enum { ASK_NONE, ASK_PENDING, ASK_DONE, ASK_FAILED } r32_ask_t;
 typedef struct {
   r32_chan_t ch[R32_CHANNELS];
   r32_value_fn cb;
+  r32_raw_fn raw;  // NULL - bez surowych; ustawić po r32_init
   void *ctx;
   uint32_t visible;
   bool log_all, paused;

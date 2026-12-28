@@ -124,8 +124,23 @@ void r32_rx(r32_t *r, const tp20_frame_t *f, uint32_t now)
   }
 }
 
+// Grupy o nieznanym jeszcze znaczeniu, czytane tylko do surowego logu; każda odpowiadała w skanie auta.
+// Bez silnika 17 (zerwała wtedy połączenie) i 80-82 (teksty). 20 i 21 to najpewniej cofanie zapłonu cylindrów.
+static uint8_t engine_survey(uint32_t i)
+{
+  static const uint8_t REST[] = {6,  7,  8,  9,  10, 11, 14, 15, 16, 22,  23,  24,  26,  27,  28,  31,  32,  33,  34,  54,  55,  56,  60,  61,  62,  76,  77,
+                                 78, 79, 90, 91, 93, 94, 95, 99, 100, 101, 102, 104, 110, 114, 115, 116, 117, 118, 119, 120, 122, 123, 124, 125};
+  return i % 2 ? REST[i / 2 % sizeof(REST)] : i / 2 % 2 ? 21 : 20;
+}
+
+static uint8_t dsg_survey(uint32_t i)
+{
+  static const uint8_t REST[] = {3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 30};
+  return REST[i % sizeof(REST)];
+}
+
 // Silnik: 1, 1, 5, [66 dla LAUNCH na ekranie], [2 dla logu], a co SLOW_EVERY obiegów jedna wolna grupa.
-// Przy logu wolnych jest więcej, więc idą w każdym obiegu: inaczej wracałyby później niż po CAR_MAX_AGE_MS.
+// Log dokłada w każdym obiegu jedną nieznaną. Przy logu wolnych jest więcej, więc idą w każdym obiegu: inaczej wracałyby później niż po CAR_MAX_AGE_MS.
 static uint8_t engine_group(const r32_t *r, r32_chan_t *c)
 {
   const uint32_t w = wanted_bits(r);
@@ -140,8 +155,12 @@ static uint8_t engine_group(const r32_t *r, r32_chan_t *c)
   if (w & (BIT(F_EGT1) | BIT(F_EGT2))) slow[n++] = 112;
   if (w & BIT(F_BARO)) slow[n++] = 113;
   if ((w & BIT(F_BRAKE)) && !brake) slow[n++] = 66;
-  const uint32_t round = nf * (r->log_all ? 1 : SLOW_EVERY) + (n ? 1 : 0), k = c->turn % round;
-  return n && k == round - 1 ? slow[c->turn / round % n] : fast[k % nf];
+  const uint32_t round = nf * (r->log_all ? 1 : SLOW_EVERY) + (n ? 1 : 0) + (r->log_all ? 1 : 0), k = c->turn % round;
+  if (r->log_all && k == round - 1)
+  {
+    return engine_survey(c->turn / round);
+  }
+  return n && k == nf * (r->log_all ? 1 : SLOW_EVERY) ? slow[c->turn / round % n] : fast[k % nf];
 }
 
 static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
@@ -167,8 +186,12 @@ static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
     return c->turn % 2 ? 2 : 20;
   }
   static const uint8_t DSG[4] = {20, 2, 20, 2};
-  const uint32_t k = c->turn % 5;
-  return k < 4 ? DSG[k] : (w & SHAFT_BITS) && (!(w & TEMP_BITS) || c->turn / 5 % 2) ? 8 : 19;
+  const uint32_t k = c->turn % 5, i = c->turn / 5;
+  if (k == 4 && r->log_all)
+  {
+    return i % 3 == 0 ? 19 : i % 3 == 1 ? 8 : dsg_survey(i / 3);
+  }
+  return k < 4 ? DSG[k] : (w & SHAFT_BITS) && (!(w & TEMP_BITS) || i % 2) ? 8 : 19;
 }
 
 static void dropped(r32_t *r, int idx, const char *why, uint32_t now)
@@ -373,6 +396,12 @@ static void answered(r32_t *r, int idx, uint32_t now)
   if (st == KWP_OK)
   {
     c->reads++;
+    if (r->raw != NULL && len > 2)
+    {
+      r32_raw_t raw = {.t = now, .ch = (uint8_t)idx, .group = c->group, .len = (uint8_t)(len - 2 < RAW_BYTES ? len - 2 : RAW_BYTES)};
+      memcpy(raw.d, resp + 2, raw.len);
+      r->raw(r->ctx, &raw);
+    }
     publish(r, idx, c->group, resp, len, now);
   }
   c->turn++;  // także po odmowie: takiej grupy nie ma, kanał zostaje

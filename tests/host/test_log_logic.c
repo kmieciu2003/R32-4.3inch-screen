@@ -52,7 +52,8 @@ static void next_number_ignores_other_files(void)
   CHECK(next((const char *[]){"r32_0007.mlg", "R32_0002.MLG", "foto.jpg"}, 3) == 8);
   CHECK(next(NULL, 0) == 1);
   CHECK(next((const char *[]){"r32_9999.mlg", "r32_0001.mlg"}, 2) == -1);
-  CHECK(next((const char *[]){"r32_00x7.mlg", "r32_12345.mlg", "r32_0007.csv", "r32_.mlg", ""}, 5) == 1);
+  CHECK(next((const char *[]){"r32_00x7.mlg", "r32_12345.mlg", "r32_0007.txt", "r32_.mlg", ""}, 5) == 1);
+  CHECK(next((const char *[]){"r32_0007.mlg", "R32_0008.CSV"}, 2) == 9);  // surowy log też ma swój numer
 }
 static void missing_value_is_zero_and_link_is_zero(void)
 {
@@ -98,6 +99,18 @@ static void every_known_value_is_logged(void)
   CHECK(logged("0-100", v) == 6.5f && fabsf(logged("Fuel rate", v) - 0.3287f * (100 + F_MAF)) < 0.1f && logged("Fuel per 100 km", v) > 0);
   CHECK(mlg_header_size(LOG_N, "R32 0123456789012345678901234567") <= 4096);  // bufor w log_task.c
 }
+static void raw_lines_look_like_the_picans(void)
+{
+  char t[RAW_LINE_MAX];
+  const r32_raw_t a = {.t = 13345, .ch = R32_ENGINE, .group = 20, .len = 6, .d = {0x22, 75, 128, 0x1A, 0, 67}};
+  int n = log_raw_line(t, &a, 1000);
+  CHECK(strcmp(t, "12.345,silnik,20,22/75/128;1A/0/67\n") == 0 && n == (int)strlen(t));
+  r32_raw_t b = {.t = 5, .ch = R32_CLUSTER, .group = 113, .len = RAW_BYTES};
+  memset(b.d, 255, RAW_BYTES);
+  b.t = 4000000000u;
+  n = log_raw_line(t, &b, 0);  // najdłuższy możliwy mieści się cały
+  CHECK(n == (int)strlen(t) && t[n - 1] == '\n' && strstr(t, ",zegary,113,FF/255/255;") != NULL);
+}
 static void launch_is_logged(void)
 {
   car_t c;
@@ -119,6 +132,7 @@ int main(void)
   RUN(next_number_ignores_other_files);
   RUN(missing_value_is_zero_and_link_is_zero);
   RUN(every_known_value_is_logged);
+  RUN(raw_lines_look_like_the_picans);
   RUN(launch_is_logged);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

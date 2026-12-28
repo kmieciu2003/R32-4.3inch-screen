@@ -23,19 +23,38 @@
 #define RETRY_MS 5000
 
 static const char *TAG = "log";
-static int s_fd = -1;
-static uint8_t s_buf[4096];
-static size_t s_len;
+// Dwa pliki o tym samym numerze: .mlg z wartościami i .csv z surowymi odpowiedziami modułów.
+typedef struct { int fd; size_t len; uint8_t buf[4096]; } out_t;
+static out_t s_mlg = {.fd = -1}, s_csv = {.fd = -1};
 static uint8_t s_counter;
 static int64_t s_t0;
 static char s_name[13];
 static app_state_t s_app;  // duży: nie na stosie
 
-static bool flush(void)
+static bool flush(out_t *o)
 {
-  const bool ok = s_len == 0 || write(s_fd, s_buf, s_len) == (ssize_t)s_len;
-  s_len = 0;
+  const bool ok = o->len == 0 || write(o->fd, o->buf, o->len) == (ssize_t)o->len;
+  o->len = 0;
   return ok;
+}
+
+static bool start(out_t *o, const char *name)
+{
+  char path[24];
+  snprintf(path, sizeof(path), ROOT "/%s", name);
+  o->fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  return o->fd >= 0 && flush(o) && fsync(o->fd) == 0;
+}
+
+static void finish(out_t *o)
+{
+  if (o->fd >= 0)
+  {
+    flush(o);
+    fsync(o->fd);
+    close(o->fd);
+    o->fd = -1;
+  }
 }
 
 static bool file_open(void)
@@ -56,51 +75,69 @@ static bool file_open(void)
     ESP_LOGE(TAG, "numery plików się skończyły");
     return false;
   }
-  char path[24], info[32];
+  char csv[13], info[32];
   snprintf(s_name, sizeof(s_name), "r32_%04d.mlg", next % 10000);
-  snprintf(path, sizeof(path), ROOT "/%s", s_name);
+  snprintf(csv, sizeof(csv), "r32_%04d.csv", next % 10000);
   snprintf(info, sizeof(info), "R32 %s", app_version());
-  s_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-  if (s_fd < 0)
-  {
-    return false;
-  }
-  s_len = mlg_build_header(s_buf, sizeof(s_buf), LOG_FIELDS, LOG_N, info, 0);
+  s_mlg.len = mlg_build_header(s_mlg.buf, sizeof(s_mlg.buf), LOG_FIELDS, LOG_N, info, 0);
+  s_csv.len = strlen(RAW_HEADER);
+  memcpy(s_csv.buf, RAW_HEADER, s_csv.len);
   s_counter = 0;
   s_t0 = esp_timer_get_time();
-  return flush() && fsync(s_fd) == 0;
+  for (r32_raw_t old; app_take_raw(&old);)
+  {
+  }
+  return start(&s_mlg, s_name) && start(&s_csv, csv);
 }
 
 static void file_close(void)
 {
-  if (s_fd >= 0)
+  finish(&s_mlg);
+  finish(&s_csv);
+}
+
+static bool record_raw(void)
+{
+  const uint32_t t0 = (uint32_t)(s_t0 / 1000);
+  for (r32_raw_t r; app_take_raw(&r);)
   {
-    flush();
-    fsync(s_fd);
-    close(s_fd);
-    s_fd = -1;
+    if (s_csv.len + RAW_LINE_MAX > sizeof(s_csv.buf) && !flush(&s_csv))
+    {
+      return false;
+    }
+    if ((int32_t)(r.t - t0) >= 0)
+    {
+      s_csv.len += (size_t)log_raw_line((char *)s_csv.buf + s_csv.len, &r, t0);
+    }
   }
+  return true;
 }
 
 static bool record(uint32_t now)
 {
   static uint32_t flushed, synced;
+  static bool turn;
   float v[LOG_N];
   app_read(&s_app);
   log_row(&s_app.car, s_app.up, s_app.now, v);
-  s_len += mlg_build_record(s_buf + s_len, sizeof(s_buf) - s_len, s_counter++, (uint64_t)(esp_timer_get_time() - s_t0), v, LOG_N);
-  if (now - flushed >= FLUSH_MS || s_len + mlg_record_size(LOG_N) > sizeof(s_buf))
+  s_mlg.len += mlg_build_record(s_mlg.buf + s_mlg.len, sizeof(s_mlg.buf) - s_mlg.len, s_counter++, (uint64_t)(esp_timer_get_time() - s_t0), v, LOG_N);
+  if (!record_raw())
+  {
+    return false;
+  }
+  if (now - flushed >= FLUSH_MS || s_mlg.len + mlg_record_size(LOG_N) > sizeof(s_mlg.buf))
   {
     flushed = now;
-    if (!flush())
+    if (!flush(&s_mlg) || !flush(&s_csv))
     {
       return false;
     }
   }
-  if (now - synced >= SYNC_MS)
+  if (now - synced >= SYNC_MS / 2)  // na zmianę, żeby nie czekać na oba naraz
   {
     synced = now;
-    return fsync(s_fd) == 0;
+    turn = !turn;
+    return fsync(turn ? s_mlg.fd : s_csv.fd) == 0;
   }
   return true;
 }
@@ -157,6 +194,7 @@ static void log_task(void *arg)
     if (act == LOG_STOP)
     {
       file_close();
+      ESP_LOGI(TAG, "surowe odczyty pominięte od startu: %u", app_raw_lost());
     }
     if (!card)
     {
