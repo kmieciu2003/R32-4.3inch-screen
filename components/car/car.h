@@ -16,8 +16,9 @@ typedef struct {
   float min, max;
   int dec;
   float step;              // zaokrąglenie na ekranie, 0 - bez
-  float cold, warn, crit;  // NAN - bez progu
+  float cold, warn, crit;  // progi domyślne, NAN - bez progu; obowiązujące: car_limits
   float chart_min, chart_max;  // skala wykresu: 5 linii siatki wypada na okrągłych liczbach
+  float limit_step;        // o ile zmienia się próg w ustawieniach
 } param_def_t;
 
 typedef struct { float v[F_COUNT]; uint32_t t[F_COUNT]; bool has[F_COUNT]; } car_t;
@@ -33,6 +34,11 @@ typedef struct {
 #define CAR_MAX_AGE_MS 5000
 
 extern const param_def_t PARAMS[P_COUNT];
+
+// Progi obowiązujące na ekranie: domyślne, dopóki car_set_limits ich nie zmieni. Tylko z wątku ekranu.
+typedef struct { float cold, warn, crit; } limits_t;
+limits_t car_limits(param_t p);
+void car_set_limits(param_t p, limits_t l);
 
 bool param_numeric(param_t p);
 uint32_t param_fields(param_t p);  // bity 1u << r32_field_t potrzebne do pokazania parametru

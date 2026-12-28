@@ -4,8 +4,9 @@
 
 #define COLS 4
 #define CELL_W 190
-#define CELL_H 134
+#define CELL_H PICKER_CELL_H
 #define TOP 44
+_Static_assert(P_COUNT < COLS * 3, "siatka jest pełna, potrzebne przewijanie");
 
 typedef struct { param_t p; lv_obj_t *value, *unit; } cell_t;
 static cell_t s_cell[P_COUNT];
@@ -15,37 +16,54 @@ static void (*s_done)(param_t);
 
 static void clicked(lv_event_t *e) { s_done((param_t)(intptr_t)lv_event_get_user_data(e)); }
 
-static lv_obj_t *cell(lv_obj_t *parent, int i, param_t p, bool on)
+lv_obj_t *picker_cell(lv_obj_t *parent, int i, bool on)
 {
-  lv_obj_t *b = button_create(parent, 8 + (i % COLS) * (CELL_W + 8), TOP + (i / COLS) * (CELL_H + 8), CELL_W, CELL_H, on);
-  lv_obj_add_event_cb(b, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)p);
-  return b;
+  return button_create(parent, 8 + (i % COLS) * (CELL_W + 8), TOP + (i / COLS) * (CELL_H + 8), CELL_W, CELL_H, on);
 }
 
-void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, lang_t l, void (*done)(param_t))
+lv_obj_t *picker_name(lv_obj_t *cell, param_t p, lang_t l)
 {
-  s_lang = l;
+  const char *name = tr(l, PARAMS[p].label);
+  const lv_font_t *f = text_width(name, &inter_24) <= CELL_W - 28 ? &inter_24 : &inter_20;
+  lv_obj_t *o = label_create(cell, f, theme(TH_SECONDARY));
+  label_put(o, name, f, 14, 34, LEFT);
+  return o;
+}
+
+void picker_last(lv_obj_t *parent, const char *text, lv_event_cb_t cb)
+{
+  lv_obj_t *b = picker_cell(parent, COLS * 3 - 1, false);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)P_COUNT);
+  label_put(label_create(b, &inter_24, theme(TH_TEXT)), text, &inter_24, CELL_W / 2, CELL_H / 2 + 9, MIDDLE);
+}
+
+void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const settings_t *s, void (*done)(param_t))
+{
+  s_lang = s->lang;
   s_done = done;
   s_n = 0;
-  label_put(label_create(parent, &inter_24, theme(TH_TEXT)), tr(l, T_PICK), &inter_24, 16, 32, LEFT);
+  label_put(label_create(parent, &inter_24, theme(TH_TEXT)), tr(s_lang, T_PICK), &inter_24, 16, 32, LEFT);
   for (param_t p = 0; p < P_COUNT; p++)
   {
-    if (numeric_only && !param_numeric(p))
+    // Wyłączony w ustawieniach zostaje na liście tylko wtedy, gdy to pole właśnie go pokazuje.
+    if ((numeric_only && !param_numeric(p)) || (p != current && !settings_offered(s, p)))
     {
       continue;
     }
     cell_t *c = &s_cell[s_n];
-    lv_obj_t *b = cell(parent, s_n, p, p == current);
-    const char *name = tr(l, PARAMS[p].label);
-    const lv_font_t *f = text_width(name, &inter_24) <= CELL_W - 28 ? &inter_24 : &inter_20;
-    label_put(label_create(b, f, theme(p == current ? TH_ACCENT : TH_SECONDARY)), name, f, 14, 34, LEFT);
+    lv_obj_t *b = picker_cell(parent, s_n, p == current);
+    lv_obj_add_event_cb(b, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)p);
+    lv_obj_t *name = picker_name(b, p, s_lang);
+    if (p == current)
+    {
+      lv_obj_set_style_text_color(name, theme(TH_ACCENT), 0);
+    }
     c->p = p;
     c->value = label_create(b, &inter_44, theme(TH_TEXT));
     c->unit = label_create(b, &inter_20, theme(TH_SECONDARY));
     s_n++;
   }
-  lv_obj_t *b = cell(parent, COLS * 3 - 1, P_COUNT, false);
-  label_put(label_create(b, &inter_24, theme(TH_TEXT)), tr(l, T_CLOSE), &inter_24, CELL_W / 2, CELL_H / 2 + 9, MIDDLE);
+  picker_last(parent, tr(s_lang, T_CLOSE), clicked);
 }
 
 void picker_update(const app_state_t *a)

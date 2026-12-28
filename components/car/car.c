@@ -6,18 +6,32 @@
 
 // Zakresy i progi z PiCAN (ui/qml/Channels.qml).
 const param_def_t PARAMS[P_COUNT] = {
-    [P_RPM] = {T_RPM, T_U_RPM, 0, 7000, 0, 50, NAN, 6000, 6500, 0, 8000},
-    [P_SPEED] = {T_SPEED, T_U_KMH, 0, 260, 0, 0, NAN, NAN, NAN, 0, 240},
-    [P_LEVER] = {T_LEVER, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0},
-    [P_OIL] = {T_OIL, T_U_C, 40, 150, 0, 0, 70, 120, 135, 30, 150},
-    [P_DSG] = {T_DSG, T_U_C, 40, 150, 0, 0, 50, 115, 130, 30, 150},
-    [P_COOLANT] = {T_COOLANT, T_U_C, 40, 130, 0, 0, 70, 110, 120, 30, 130},
-    [P_VOLT] = {T_VOLT, T_U_V, 10, 16, 1, 0, 12.0f, 15.0f, 15.5f, 10, 16},
-    [P_INTAKE] = {T_INTAKE, T_U_C, -20, 80, 0, 0, NAN, 60, 70, -20, 80},
-    [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN, 0, 100},
-    [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN, -30, 50},
-    [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0},
+    [P_RPM] = {T_RPM, T_U_RPM, 0, 7000, 0, 50, NAN, 6000, 6500, 0, 8000, 100},
+    [P_SPEED] = {T_SPEED, T_U_KMH, 0, 260, 0, 0, NAN, NAN, NAN, 0, 240, 5},
+    [P_LEVER] = {T_LEVER, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
+    [P_OIL] = {T_OIL, T_U_C, 40, 150, 0, 0, 70, 120, 135, 30, 150, 1},
+    [P_DSG] = {T_DSG, T_U_C, 40, 150, 0, 0, 50, 115, 130, 30, 150, 1},
+    [P_COOLANT] = {T_COOLANT, T_U_C, 40, 130, 0, 0, 70, 110, 120, 30, 130, 1},
+    [P_VOLT] = {T_VOLT, T_U_V, 10, 16, 1, 0, 12.0f, 15.0f, 15.5f, 10, 16, 0.1f},
+    [P_INTAKE] = {T_INTAKE, T_U_C, -20, 80, 0, 0, NAN, 60, 70, -20, 80, 1},
+    [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN, 0, 100, 5},
+    [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN, -30, 50, 1},
+    [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
 };
+
+static limits_t s_limits[P_COUNT];
+static bool s_changed[P_COUNT];
+
+limits_t car_limits(param_t p)
+{
+  return s_changed[p] ? s_limits[p] : (limits_t){PARAMS[p].cold, PARAMS[p].warn, PARAMS[p].crit};
+}
+
+void car_set_limits(param_t p, limits_t l)
+{
+  s_limits[p] = l;
+  s_changed[p] = true;
+}
 
 bool param_numeric(param_t p) { return p != P_LEVER && p != P_LAUNCH; }
 
@@ -143,7 +157,8 @@ void car_show(const car_t *c, param_t p, lang_t l, uint32_t now, shown_t *out)
     return;
   }
   const param_def_t *d = &PARAMS[p];
-  out->zone = v >= d->crit ? Z_CRIT : v >= d->warn ? Z_WARN : v < d->cold ? Z_COLD : Z_NONE;  // NAN: zawsze fałsz
+  const limits_t lim = car_limits(p);
+  out->zone = v >= lim.crit ? Z_CRIT : v >= lim.warn ? Z_WARN : v < lim.cold ? Z_COLD : Z_NONE;  // NAN: zawsze fałsz
   out->frac = fminf(fmaxf((v - d->min) / (d->max - d->min), 0), 1);
   const float r = d->step > 0 ? roundf(v / d->step) * d->step : v;
   snprintf(out->text, sizeof(out->text), "%.*f", d->dec, (double)r);

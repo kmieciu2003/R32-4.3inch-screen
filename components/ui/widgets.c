@@ -207,10 +207,11 @@ void widget_set(widget_t *w, param_t p, lang_t l)
   if (w->kind == W_DIAL)
   {
     const param_def_t *d = &PARAMS[p];
+    const limits_t lim = car_limits(p);
     const bool n = param_numeric(p);
     lv_obj_set_hidden(w->arc, !n);
-    zone_arc(w->zone[0], n ? frac_of(d, d->warn) : NAN, n && !isnan(d->crit) ? frac_of(d, d->crit) : 1);
-    zone_arc(w->zone[1], n ? frac_of(d, d->crit) : NAN, 1);
+    zone_arc(w->zone[0], n ? frac_of(d, lim.warn) : NAN, n && !isnan(lim.crit) ? frac_of(d, lim.crit) : 1);
+    zone_arc(w->zone[1], n ? frac_of(d, lim.crit) : NAN, 1);
   }
 }
 
@@ -315,7 +316,8 @@ static lv_color_t segment_color(const widget_t *w, int i, bool on, zone_t zone)
 {
   const param_def_t *d = &PARAMS[w->p];
   const float v = d->min + (d->max - d->min) * (float)(i + 1) / STRIP_SEGMENTS;
-  const lv_color_t c = theme(v > d->crit ? TH_CRIT : v > d->warn ? TH_WARN : zone == Z_COLD ? TH_COLD : TH_ACCENT);
+  const limits_t lim = car_limits(w->p);
+  const lv_color_t c = theme(v > lim.crit ? TH_CRIT : v > lim.warn ? TH_WARN : zone == Z_COLD ? TH_COLD : TH_ACCENT);
   return on ? c : lv_color_mix(c, theme(TH_BG), 41);  // 16 %
 }
 

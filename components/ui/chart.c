@@ -139,8 +139,8 @@ static void draw(lv_event_t *e)
   }
   for (int i = 0; i < SLOTS_CHART; i++)
   {
-    const param_def_t *p = &PARAMS[s_side[i].p];
-    const struct { float v; theme_id_t color; } T[] = {{p->warn, TH_WARN}, {p->cold, TH_SECONDARY}};
+    const limits_t lim = car_limits(s_side[i].p);
+    const struct { float v; theme_id_t color; } T[] = {{lim.warn, TH_WARN}, {lim.cold, TH_SECONDARY}};
     for (int k = 0; k < 2; k++)
     {
       if (on_scale(s_side[i].p, T[k].v))
@@ -187,6 +187,7 @@ static void side_create(lv_obj_t *parent, int i, param_t p)
 {
   side_t *s = &s_side[i];
   const param_def_t *d = &PARAMS[p];
+  const limits_t lim = car_limits(p);
   s->p = p;
   s->color = theme(i == 0 ? TH_ACCENT : TH_SERIES2);
   lv_obj_t *tile = button_create(parent, i == 0 ? 8 : 800 - 8 - TILE_W, TILE_Y, TILE_W, TILE_H, false);
@@ -196,15 +197,15 @@ static void side_create(lv_obj_t *parent, int i, param_t p)
   const lv_font_t *f = text_width(name, &inter_24) <= 160 ? &inter_24 : &inter_20;
   label_put(label_create(tile, f, theme(TH_LABEL)), name, f, TILE_PAD, 33, LEFT);
   int base = 61, left = text_width(name, f);
-  if (on_scale(p, d->warn))
+  if (on_scale(p, lim.warn))
   {
-    const int row = threshold_row(tile, i, false, d->warn, base);
+    const int row = threshold_row(tile, i, false, lim.warn, base);
     left = LV_MAX(left, row);
     base += 26;
   }
-  if (on_scale(p, d->cold))
+  if (on_scale(p, lim.cold))
   {
-    const int row = threshold_row(tile, i, true, d->cold, base);
+    const int row = threshold_row(tile, i, true, lim.cold, base);
     left = LV_MAX(left, row);
     base += 26;
   }

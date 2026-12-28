@@ -1,9 +1,11 @@
 #include "ui.h"
 #include "app.h"
 #include "chart.h"
+#include "choice.h"
 #include "faults.h"
 #include "pages.h"
 #include "panel.h"
+#include "param.h"
 #include "picker.h"
 #include "theme.h"
 #include "widgets.h"
@@ -13,7 +15,7 @@
 #define PANEL_IDLE_MS 30000
 #define ALL_FIELDS ((1u << F_COUNT) - 1)
 
-typedef enum { V_PAGE, V_PICKER, V_PANEL } view_t;
+typedef enum { V_PAGE, V_PICKER, V_PANEL, V_CHOICE, V_PARAM } view_t;
 
 static settings_t *s_set;
 static void (*s_changed)(const settings_t *);
@@ -21,6 +23,7 @@ static int s_page;
 static view_t s_view;
 static int s_module = -1;  // moduł otwarty na stronie Błędy
 static int s_slot;       // pole, dla którego otwarto listę
+static param_t s_param;  // otwarty w ustawieniach
 static bool s_restored;  // właśnie przywrócono układ
 static bool s_rebuild;
 static lv_obj_t *s_root, *s_log, *s_sim;
@@ -66,11 +69,20 @@ static void on_module(int module)
 }
 
 static void on_closed(void) { show(V_PAGE); }
+static void on_choice(void) { show(V_CHOICE); }
+static void on_param(param_t p)
+{
+  s_param = p;
+  show(V_PARAM);
+}
+static void on_param_changed(void) { s_changed(s_set); }
+static void on_choice_done(void) { show(V_PANEL); }
 
 static void build(void)
 {
   s_rebuild = false;
   theme_set(s_set->light, s_set->bright);
+  settings_apply(s_set);
   lv_obj_t *scr = lv_screen_active();
   lv_obj_set_style_bg_color(scr, theme(TH_BG), 0);
   lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -99,11 +111,19 @@ static void build(void)
   else if (s_view == V_PICKER)
   {
     int n;
-    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set->lang, on_picked);
+    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set, on_picked);
+  }
+  else if (s_view == V_CHOICE)
+  {
+    choice_create(s_root, s_set, on_param, on_choice_done);
+  }
+  else if (s_view == V_PARAM)
+  {
+    param_create(s_root, s_set, s_param, on_param_changed, on_choice);
   }
   else
   {
-    panel_create(s_root, s_set, s_restored, on_setting, on_closed);
+    panel_create(s_root, s_set, s_restored, on_setting, on_closed, on_choice);
   }
   s_restored = false;
   s_log = box_create(s_root, 784, 2, 14, 14);
@@ -176,7 +196,7 @@ void ui_create(settings_t *s, void (*changed)(const settings_t *))
 void ui_tick(void)
 {
   const uint32_t idle = lv_display_get_inactive_time(NULL);
-  if (!s_rebuild && ((s_view == V_PICKER && idle > PICKER_IDLE_MS) || (s_view == V_PANEL && idle > PANEL_IDLE_MS)))
+  if (!s_rebuild && ((s_view == V_PICKER && idle > PICKER_IDLE_MS) || ((s_view == V_PANEL || s_view == V_CHOICE || s_view == V_PARAM) && idle > PANEL_IDLE_MS)))
   {
     show(V_PAGE);
   }
@@ -205,6 +225,8 @@ void ui_tick(void)
     break;
   case V_PICKER: picker_update(&s_app); break;
   case V_PANEL: panel_update(&s_app); break;
+  case V_CHOICE: break;
+  case V_PARAM: param_update(&s_app); break;
   }
   lv_obj_set_hidden(s_log, s_app.log != LOG_REC || s_view == V_PANEL);
   lv_obj_set_hidden(s_sim, !s_app.sim || s_view != V_PAGE);

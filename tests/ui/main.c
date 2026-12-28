@@ -320,6 +320,7 @@ static void tap(const char *text)
 }
 #define PICKER "WYBIERZ PARAMETR"
 #define PANEL "USTAWIENIA"
+#define CHOICE "PARAMETRY"
 static void open_panel(void) { press(400, 200, 3100); }
 
 static void pick_changes_only_that_slot(void)
@@ -444,6 +445,102 @@ static void default_layout_restores_slots_only(void)
   CHECK(memcmp(&s_set, &want, sizeof(want)) == 0 && s_saves == 1);
 }
 
+static void open_choice(void) { open_panel(); tap("włączone: 11 z 11"); CHECK(see(CHOICE) && !see(PANEL)); }
+static void switch_value(const char *name, const char *state) { tap(name); tap(state); tap("GOTOWE"); CHECK(see(CHOICE)); }
+static void a_switched_off_value_leaves_the_list(void)
+{
+  fresh();
+  open_choice();
+  switch_value("DOLOT", "wyłączony");
+  switch_value("LAUNCH", "wyłączony");
+  CHECK(s_saves == 2 && see(CHOICE) && !settings_offered(&s_set, P_INTAKE) && !settings_offered(&s_set, P_LAUNCH));
+  tap("GOTOWE");
+  CHECK(see(PANEL) && see("włączone: 9 z 11"));
+  tap("ZAMKNIJ");
+  press(133, 179, 60);
+  CHECK(see(PICKER) && !see("DOLOT") && !see("LAUNCH") && see("ZEWN.") && see("BIEG"));
+  tap("ZEWN.");
+  CHECK(s_set.big[3] == P_OUTSIDE);  // skrócona lista nadal wybiera to, co napisane
+}
+static void a_value_can_be_switched_back_on(void)
+{
+  fresh();
+  open_choice();
+  switch_value("DOLOT", "wyłączony");
+  switch_value("DOLOT", "włączony");
+  CHECK(memcmp(&s_set, &SETTINGS_DEFAULT, sizeof(s_set)) == 0);
+}
+static void a_displayed_value_stays_after_switching_off(void)
+{
+  fresh();
+  settings_offer(&s_set, P_OIL, false);
+  CHECK(see("OLEJ"));
+  press(133, 179, 60);
+  CHECK(see(PICKER) && see("OLEJ"));  // to pole ją pokazuje
+  tap("ZAMKNIJ");
+  press(133, 377, 60);
+  CHECK(see(PICKER) && !see("OLEJ"));
+}
+static void with_all_off_the_list_still_closes(void)
+{
+  fresh();
+  for (param_t p = 0; p < P_COUNT; p++) settings_offer(&s_set, p, false);
+  press(133, 179, 60);
+  CHECK(see(PICKER) && see("OLEJ") && !see("DOLOT"));
+  tap("ZAMKNIJ");
+  CHECK(!see(PICKER));
+}
+static void the_choice_closes_after_30_s(void)
+{
+  fresh();
+  open_choice();
+  run(29000);
+  CHECK(see(CHOICE));
+  run(1500);
+  CHECK(!see(CHOICE) && !see(PANEL));
+}
+
+// Wiersze progów na ekranie parametru: 1 min, 2 max, 3 alarm.
+static int row_y(int row) { return 84 + row * 74 + 34; }
+#define MINUS_X 392
+#define PLUS_X 632
+#define NONE_X 726
+static void limits_change_with_buttons(void)
+{
+  fresh();
+  open_choice();
+  tap("OLEJ");
+  CHECK(see("70") && see("120") && see("135"));
+  press(MINUS_X, row_y(2), 60);
+  press(MINUS_X, row_y(2), 60);
+  press(PLUS_X, row_y(1), 60);
+  CHECK(see("118") && see("71") && s_saves == 3);
+  press(NONE_X, row_y(3), 60);
+  CHECK(isnan(settings_limit(&s_set, P_OIL, LIMIT_CRIT)) && !see("135"));
+  press(MINUS_X, row_y(2), 1600);  // przytrzymanie powtarza
+  CHECK(settings_limit(&s_set, P_OIL, LIMIT_WARN) <= 112 && !see(PANEL));
+  tap("przywróć domyślne");
+  CHECK(see("120") && see("135") && memcmp(&s_set, &SETTINGS_DEFAULT, sizeof(s_set)) == 0);
+}
+static void limits_reach_every_page(void)
+{
+  fresh();  // olej 103
+  open_choice();
+  tap("OLEJ");
+  while (settings_limit(&s_set, P_OIL, LIMIT_WARN) > 100) press(MINUS_X, row_y(2), 60);
+  tap("GOTOWE"); tap("GOTOWE"); tap("ZAMKNIJ");
+  CHECK(lv_color_eq(lv_obj_get_style_border_color(lv_obj_get_parent(find(lv_screen_active(), "OLEJ")), 0), theme(TH_WARN)));
+  for (int i = 0; i < PAGE_CHART; i++) swipe(-300);
+  CHECK(see("max 100") && !see("max 120"));
+}
+static void a_value_without_a_scale_has_no_limits(void)
+{
+  fresh();
+  open_choice();
+  tap("BIEG");
+  CHECK(see("włączony") && !see("przywróć domyślne"));
+}
+
 static void overlays_fit_in_both_languages(void)
 {
   for (int lang = 0; lang < LANG_COUNT; lang++)
@@ -462,6 +559,15 @@ static void overlays_fit_in_both_languages(void)
       run(10500);
       open_panel();
       check_labels(lv_screen_active());
+      tap(lang ? "enabled: 11 of 11" : "włączone: 11 z 11");
+      check_labels(lv_screen_active());
+      for (param_t p = 0; p < P_COUNT; p++)
+      {
+        tap(tr(lang, PARAMS[p].label));
+        CHECK(!see(tr(lang, T_CHOICE)));
+        check_labels(lv_screen_active());
+        tap(tr(lang, T_DONE));
+      }
     }
 }
 
@@ -796,6 +902,15 @@ static void pictures(void)
     strcpy(s_app.log_file, "r32_0001.mlg");
     open_panel();
     save(light ? "panel-jasny" : "panel-ciemny");
+    tap("włączone: 11 z 11");
+    switch_value("DOLOT", "wyłączony");
+    switch_value("LAUNCH", "wyłączony");
+    save(light ? "wybor-jasny" : "wybor-ciemny");
+    tap("OLEJ");
+    save(light ? "parametr-jasny" : "parametr-ciemny");
+    tap("GOTOWE");
+    tap("GOTOWE");
+    memset(s_set.hidden, 0, sizeof(s_set.hidden));
     tap("ZAMKNIJ");
     press(133, 179, 60);
     save(light ? "lista-jasna" : "lista-ciemna");
@@ -862,6 +977,14 @@ int main(int argc, char **argv)
   RUN(theme_and_brightness_redraw);
   RUN(brightness_is_never_below_20);
   RUN(default_layout_restores_slots_only);
+  RUN(a_switched_off_value_leaves_the_list);
+  RUN(a_value_can_be_switched_back_on);
+  RUN(a_displayed_value_stays_after_switching_off);
+  RUN(with_all_off_the_list_still_closes);
+  RUN(the_choice_closes_after_30_s);
+  RUN(limits_change_with_buttons);
+  RUN(limits_reach_every_page);
+  RUN(a_value_without_a_scale_has_no_limits);
   RUN(overlays_fit_in_both_languages);
   RUN(both_lines_follow_their_scales);
   RUN(a_gap_is_not_bridged);
