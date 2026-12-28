@@ -1,0 +1,45 @@
+#pragma once
+
+// Wszystkie teksty ekranu, po jednej kolumnie na język. Nowy język: wartość w lang_t, kolumna w TEXTS
+// i MODULES (text.c) oraz w tabeli opisów (dtc_text.c).
+typedef enum { LANG_PL, LANG_EN, LANG_COUNT } lang_t;
+
+#define TEXTS(X) \
+  X(EMPTY, "", "") \
+  /* wartości */ \
+  X(RPM, "OBROTY", "RPM") X(SPEED, "PRĘDKOŚĆ", "SPEED") X(LEVER, "BIEG", "GEAR") X(OIL, "OLEJ", "OIL") \
+  X(DSG, "DSG", "DSG") X(COOLANT, "PŁYN", "COOLANT") X(VOLT, "NAPIĘCIE", "VOLTAGE") X(INTAKE, "DOLOT", "INTAKE") \
+  X(LOAD, "OBCIĄŻENIE", "LOAD") X(OUTSIDE, "ZEWN.", "OUTSIDE") X(LAUNCH, "LAUNCH", "LAUNCH") \
+  X(U_RPM, "obr/min", "rpm") X(U_KMH, "km/h", "km/h") X(U_C, "°C", "°C") X(U_V, "V", "V") X(U_PCT, "%", "%") \
+  /* LAUNCH */ \
+  X(L_READY, "GOTOWY", "READY") X(L_LEVER, "DŹWIGNIA", "LEVER") X(L_SM, "S / M", "S / M") \
+  X(L_MOVING, "JEDZIE", "MOVING") X(L_BRAKE, "HAMULEC", "BRAKE") \
+  /* wybór parametru i panel */ \
+  X(PICK, "WYBIERZ PARAMETR", "CHOOSE A VALUE") X(SETTINGS, "USTAWIENIA", "SETTINGS") X(CLOSE, "ZAMKNIJ", "CLOSE") \
+  X(BRIGHTNESS, "Jasność", "Brightness") X(THEME, "Motyw", "Theme") X(DARK, "ciemny", "dark") X(LIGHT, "jasny", "light") \
+  X(LANGUAGE, "Język", "Language") X(LAYOUT, "Układ ekranów", "Screen layout") X(RESTORE, "przywróć domyślny", "restore default") \
+  X(ENGINE, "silnik", "engine") X(CLUSTER, "zegary", "cluster") X(UP, "OK", "OK") X(DOWN, "brak", "none") \
+  X(NO_CARD, "brak karty", "no card") X(LOGGING, "zapis", "logging") X(CARD_FULL, "karta pełna", "card full") \
+  X(CARD_ERROR, "błąd karty", "card error") X(VERSION, "wersja", "version") X(SIM, "SYM", "SIM") \
+  /* błędy */ \
+  X(FAULTS, "BŁĘDY", "FAULTS") X(SCAN, "SKANUJ", "SCAN") X(PRESS_SCAN, "dotknij SKANUJ", "press SCAN") \
+  X(SUMMARY, "błędy: %d · moduły: %d", "faults: %d · modules: %d") X(NO_ANSWER, "brak odp.", "no answer") \
+  X(SKIPPED, "pominięty", "skipped") X(FAILED, "błąd", "error") X(HOLD_CLEAR, "KASUJ: trzymaj 2 s", "CLEAR: hold 2 s") \
+  X(CLEARING, "kasowanie…", "clearing…") X(CLEAR_FAILED, "NIE SKASOWANO", "NOT CLEARED") \
+  X(ACTIVE, "aktywny", "active") X(STORED, "w pamięci", "stored") X(NO_DESCRIPTION, "brak opisu", "no description") \
+  X(HIDDEN, "ukryte: %d", "hidden: %d") X(NO_FAULTS, "brak zapisanych błędów", "no faults stored") \
+  X(ABS_REASON, "Auto jedzie albo brak prędkości. Odczyt wyłącza ABS i ESP, dlatego jest możliwy tylko na postoju.", \
+    "The car is moving or the speed is unknown. Reading turns ABS and ESP off, so it only works at a standstill.") \
+  X(MODULE_SILENT, "Moduł nie odpowiada.", "The module does not answer.") \
+  X(MODULE_ERROR, "Nie udało się odczytać błędów.", "The faults could not be read.") \
+  X(NOT_SCANNED, "Jeszcze nie odczytano.", "Not read yet.")
+
+typedef enum {
+#define X(id, pl, en) T_##id,
+  TEXTS(X)
+#undef X
+  T_COUNT
+} text_id_t;
+
+const char *tr(lang_t l, text_id_t id);
+const char *module_name(lang_t l, int module);  // indeks jak w SCAN_ADDR (scan.h)
