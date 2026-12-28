@@ -1,10 +1,9 @@
 #pragma once
 #include "car.h"
+#include "log_logic.h"
 #include "scan.h"
 
 // To, co ekran wie o reszcie programu. Wykonanie: main/app.c (auto albo symulacja), w testach tests/ui/main.c.
-typedef enum { LOG_NO_CARD, LOG_REC, LOG_FULL, LOG_FAILED } log_state_t;
-
 typedef struct {
   car_t car;
   uint32_t now;

@@ -6,22 +6,42 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <stdatomic.h>
+#include <string.h>
 
 static SemaphoreHandle_t s_lock;
 static app_state_t s_state;
 static atomic_uint s_want;
 static atomic_bool s_log_all;
+static log_state_t s_log;
+static char s_log_file[13];
 
 uint32_t app_now(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 const char *app_version(void) { return esp_app_get_description()->version; }
 void app_want(uint32_t fields) { s_want = fields; }
+
+void app_put_log(log_state_t state, const char *file)
+{
+  xSemaphoreTake(s_lock, portMAX_DELAY);
+  s_log = state;
+  strlcpy(s_log_file, file, sizeof(s_log_file));
+  xSemaphoreGive(s_lock);
+  s_log_all = state == LOG_REC;
+}
+
+// Wołać pod blokadą.
+static void copy(app_state_t *out)
+{
+  *out = s_state;
+  out->log = s_log;
+  memcpy(out->log_file, s_log_file, sizeof(s_log_file));
+}
 
 #if R32_SIM
 void app_read(app_state_t *out)
 {
   xSemaphoreTake(s_lock, portMAX_DELAY);
   sim_state(&s_state, app_now());
-  *out = s_state;
+  copy(out);
   xSemaphoreGive(s_lock);
 }
 
@@ -41,7 +61,7 @@ static atomic_int s_clear = -1;
 void app_read(app_state_t *out)
 {
   xSemaphoreTake(s_lock, portMAX_DELAY);
-  *out = s_state;
+  copy(out);
   xSemaphoreGive(s_lock);
   out->now = app_now();
 }
@@ -93,4 +113,5 @@ void app_start(void)
 #if !R32_SIM
   can_task_start();
 #endif
+  log_task_start();
 }

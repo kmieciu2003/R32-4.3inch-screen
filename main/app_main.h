@@ -12,3 +12,7 @@ void app_put_status(const bool up[R32_CHANNELS], const scan_result_t *scan);
 void app_get_want(uint32_t *fields, bool *log_all);
 bool app_take_scan(void);   // true raz po SKANUJ
 int app_take_clear(void);   // moduł do skasowania albo -1
+
+// Karta (log_task.c)
+void log_task_start(void);
+void app_put_log(log_state_t state, const char *file);  // podczas zapisu czytane są wszystkie grupy

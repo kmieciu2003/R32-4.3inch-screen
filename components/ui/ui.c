@@ -99,7 +99,7 @@ static void build(void)
     panel_create(s_root, s_set, s_restored, on_setting, on_closed);
   }
   s_restored = false;
-  s_log = box_create(s_root, 787, 3, 10, 10);
+  s_log = box_create(s_root, 784, 2, 14, 14);
   lv_obj_set_style_radius(s_log, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(s_log, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(s_log, theme(TH_CRIT), 0);
