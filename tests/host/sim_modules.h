@@ -93,13 +93,17 @@ static void group_answer(sim_t *s, uint32_t now, uint8_t g)
   switch (s->module << 8 | g)
   {
   case 0x0101: SAY(0x61, 1, 0x01, 200, 15, 0x05, 10, 179, 0x14, 100, 126, 0x14, 100, 125); break;   // 600 obr, 79 °C
-  case 0x0102: SAY(0x61, 2, 0x01, 200, 15, 0x21, 100, 42, 0x25, 0, 0, 0x25, 0, 0); break;            // 42 %
+  case 0x0102: SAY(0x61, 2, 0x01, 200, 15, 0x21, 100, 42, 0x0F, 41, 6, 0x19, 43, 2); break;           // 42 %, 2,46 ms, 3,08 g/s
+  case 0x0103: SAY(0x61, 3, 0x01, 200, 15, 0x19, 43, 2, 0x21, 255, 51, 0x1B, 75, 135); break;        // 20 %, 5,25 st.
+  case 0x0170: SAY(0x61, 112, 0x05, 50, 144, 0x05, 50, 145, 0x25, 0, 0, 0x25, 0, 0); break;          // 220 i 225 °C
+  case 0x0171: SAY(0x61, 113, 0x01, 200, 15, 0x21, 133, 19, 0x21, 255, 0, 0x12, 125, 196); break;    // 980 mbar
+  case 0x0208: SAY(0x61, 8, 0x01, 160, 19, 0x01, 160, 18, 0x01, 160, 17, 0x01, 80, 0); break;        // 576 i 544 obr
   case 0x0104: SAY(0x61, 4, 0x01, 200, 15, 0x15, 70, 189, 0x05, 10, 179, 0x05, 10, 133); break;     // 13,23 V, 33 °C
   case 0x0105: SAY(0x61, 5, 0x01, 200, 15, 0x21, 133, 20, 0x07, 100, (uint8_t)s_kmh, 0x25, 0, 5); break;
   case 0x0142: SAY(0x61, 66, 0x25, 0, 0, 0x10, 3, 3, 0x25, 0, 0, 0x25, 0, 0); break;                // hamulec 3
   case 0x0703: SAY(0x61, 3, 0x25, 0, 0, 0x25, 0, 0, 0x05, 10, 180, 0x25, 0, 0); break;               // olej 80
-  case 0x0702: SAY(0x61, 2, 0x25, 0, 0, 0x25, 0, 0, 0x25, 0, 0, 0x05, 10, 112); break;               // 12 °C
-  case 0x0213: SAY(0x61, 19, 0x05, 10, 185, 0x25, 0, 0); break;                                      // DSG 85
+  case 0x0702: SAY(0x61, 2, 0x25, 0, 0, 0x13, 100, 22, 0x25, 0, 0, 0x05, 10, 112); break;               // 12 °C
+  case 0x0213: SAY(0x61, 19, 0x05, 10, 185, 0x1A, 0, 67, 0x1A, 0, 64); break;                                      // DSG 85
   case 0x0214: SAY(0x61, 20, 0x11, ' ', (uint8_t)s_target, 0x11, ' ', '4', 0x11, ' ', '3'); break;
   case 0x0202: SAY(0x61, 2, 0x11, (uint8_t)s_lever0[0], (uint8_t)s_lever0[1], 0x11, (uint8_t)s_lever[0],
                    (uint8_t)s_lever[1], 0x25, 0, 0, 0x11, ' ', (uint8_t)s_fis); break;

@@ -4,9 +4,10 @@
 #include "r32.h"
 #include "text.h"
 
-// Stan auta i to, jak go pokazać: 11 parametrów do wyboru, ich zakresy i progi, dźwignia z biegiem i LAUNCH.
+// Stan auta i to, jak go pokazać: 19 parametrów do wyboru, ich zakresy i progi, dźwignia z biegiem i LAUNCH.
 
-typedef enum { P_RPM, P_SPEED, P_LEVER, P_OIL, P_DSG, P_COOLANT, P_VOLT, P_INTAKE, P_LOAD, P_OUTSIDE, P_LAUNCH, P_GEAR, P_GEAR_REQ, P_COUNT } param_t;
+typedef enum { P_RPM, P_SPEED, P_LEVER, P_OIL, P_DSG, P_COOLANT, P_VOLT, P_INTAKE, P_LOAD, P_OUTSIDE, P_LAUNCH, P_GEAR, P_GEAR_REQ,
+  P_FUEL_H, P_FUEL_100, P_MAF, P_TRIM1, P_TRIM2, P_SPRINT, P_COUNT } param_t;
 
 // Z_NONE - w normie, Z_OK - LAUNCH gotowy
 typedef enum { Z_NONE, Z_OK, Z_COLD, Z_WARN, Z_CRIT } zone_t;
@@ -21,7 +22,15 @@ typedef struct {
   float limit_step;        // o ile zmienia się próg w ustawieniach
 } param_def_t;
 
-typedef struct { float v[F_COUNT]; uint32_t t[F_COUNT]; bool has[F_COUNT]; } car_t;
+// Pomiar 0-100 km/h z kolejnych odczytów prędkości; wynik zostaje do następnego udanego rozpędzania.
+typedef struct {
+  float result;             // s; 0 - jeszcze nie było
+  float v;                  // poprzedni odczyt
+  uint32_t t, stood, from;  // jego czas, ostatni odczyt na postoju, wyliczony start
+  bool has, standing, first, run;
+} sprint_t;
+
+typedef struct { float v[F_COUNT]; uint32_t t[F_COUNT]; bool has[F_COUNT]; sprint_t sprint; } car_t;
 
 typedef struct {
   char text[24];     // "—", gdy brak danych
@@ -45,6 +54,6 @@ uint32_t param_fields(param_t p);  // bity 1u << r32_field_t potrzebne do pokaza
 
 void car_set(car_t *c, r32_field_t f, float v, uint32_t now);
 bool car_get(const car_t *c, r32_field_t f, uint32_t now, float *v);  // false, gdy brak albo starsza niż CAR_MAX_AGE_MS
-float car_value(const car_t *c, param_t p, uint32_t now);  // surowa liczba; NAN, gdy brak
+float car_value(const car_t *c, param_t p, uint32_t now);  // liczba, także wyliczana (spalanie, 0-100); NAN, gdy brak
 bool car_launch_ready(const car_t *c, uint32_t now);
 void car_show(const car_t *c, param_t p, lang_t l, uint32_t now, shown_t *out);

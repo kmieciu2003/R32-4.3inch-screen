@@ -21,11 +21,14 @@ bool kwp_decode(uint8_t formula, uint8_t f_a, uint8_t f_b, float *out)
   case 0x0F: v = 0.01f * a * b; break;              // ms
   case 0x10: v = f_b & f_a; break;                  // switch bits, a = mask
   case 0x12: v = 0.04f * a * b; break;              // mbar
+  case 0x13: v = 0.01f * a * b; break;              // l
   case 0x14: v = a * (b - 128) / 128; break;        // %
   case 0x15: v = 0.001f * a * b; break;             // V
   case 0x16: v = 0.001f * a * b; break;             // ms
   case 0x17: v = b / 256 * a; break;                // %
+  case 0x19: v = b * 1.421f + a / 182; break;       // g/s
   case 0x1A: v = b - a; break;                      // °C
+  case 0x1B: v = (b - 128) * 0.01f * a; break;      // deg, minus = po GMP
   case 0x21: v = f_a ? 100 * b / a : 0; break;      // %
   case 0x22: v = (b - 128) * 0.01f * a; break;      // kW
   case 0x23: v = 0.01f * a * b; break;              // l/h

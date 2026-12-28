@@ -1,5 +1,6 @@
 #include "check.h"
 #include "log_logic.h"
+#include <math.h>
 #include <string.h>
 
 #define MUCH 1000000
@@ -68,6 +69,35 @@ static void missing_value_is_zero_and_link_is_zero(void)
   log_row(&c, (bool[3]){false, false, false}, 7000, v);
   for (int i = 0; i < LOG_N; i++) CHECK(v[i] == 0);
 }
+static float logged(const char *name, const float *v)
+{
+  for (int i = 0; i < LOG_N; i++) if (strcmp(LOG_FIELDS[i].name, name) == 0) return v[i];
+  printf("     brak pola %s\n", name);
+  return -999;
+}
+static void every_known_value_is_logged(void)
+{
+  car_t c;
+  float v[LOG_N];
+  memset(&c, 0, sizeof(c));
+  for (int f = 0; f < F_COUNT; f++) car_set(&c, f, (float)(100 + f), 0);
+  c.sprint.result = 6.5f;
+  log_row(&c, (bool[3]){true, true, true}, 0, v);
+  for (int f = 0; f < F_COUNT; f++)
+  {
+    int n = 0;
+    for (int i = 0; i < LOG_N; i++) n += v[i] == (float)(100 + f);
+    CHECK(n == 1);
+  }
+  for (int i = 0; i < LOG_N; i++)
+  {
+    CHECK(LOG_FIELDS[i].name[0] != 0);
+    for (int k = 0; k < i; k++) CHECK(strcmp(LOG_FIELDS[i].name, LOG_FIELDS[k].name) != 0);
+  }
+  CHECK(logged("Gear requested", v) == 100 + F_GEAR_REQ && logged("Air flow", v) == 100 + F_MAF && logged("Ignition", v) == 100 + F_IGN);
+  CHECK(logged("0-100", v) == 6.5f && fabsf(logged("Fuel rate", v) - 0.3287f * (100 + F_MAF)) < 0.1f && logged("Fuel per 100 km", v) > 0);
+  CHECK(mlg_header_size(LOG_N, "R32 0123456789012345678901234567") <= 4096);  // bufor w log_task.c
+}
 static void launch_is_logged(void)
 {
   car_t c;
@@ -88,6 +118,7 @@ int main(void)
   RUN(full_card_stops_and_is_reported);
   RUN(next_number_ignores_other_files);
   RUN(missing_value_is_zero_and_link_is_zero);
+  RUN(every_known_value_is_logged);
   RUN(launch_is_logged);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

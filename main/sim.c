@@ -34,10 +34,16 @@ void sim_state(app_state_t *out, uint32_t now)
     oil = roundf(95 + 28 * sinf(wave));
     dsg = roundf(83 + 36 * sinf(wave - 1.2f));
   }
+  const float load = now == 0 ? 42 : 42 + 30 * sinf(t * 0.4f);
+  const float ahead = rpm * KMH_PER_1000[gear] / KMH_PER_1000[requested];  // wałek z biegiem przygotowanym
   const float v[F_COUNT] = {
       [F_RPM] = rpm, [F_SPEED] = speed, [F_COOLANT] = 90, [F_VOLT] = 14.2f, [F_INTAKE] = 31,
-      [F_LOAD] = 42 + 30 * sinf(t * 0.4f), [F_BRAKE] = 0, [F_OIL] = oil, [F_OUTSIDE] = 12, [F_DSG] = dsg,
+      [F_LOAD] = load, [F_BRAKE] = 0, [F_OIL] = oil, [F_OUTSIDE] = 12, [F_DSG] = dsg,
       [F_LEVER] = LEVER_D, [F_GEAR] = (float)gear, [F_GEAR_REQ] = (float)requested,
+      [F_MAF] = 0.000316f * rpm * load, [F_INJ] = 0.15f * load, [F_TRIM1] = 3 * sinf(t * 0.7f) - 1, [F_TRIM2] = 3 * sinf(t * 0.9f) + 1,
+      [F_GEAR_NEXT] = (float)requested, [F_DSG2] = dsg + 2, [F_DSG3] = dsg + 5, [F_SHAFT1] = gear % 2 ? rpm : ahead,
+      [F_SHAFT2] = gear % 2 ? ahead : rpm, [F_THROTTLE] = load, [F_IGN] = 18, [F_EGT1] = 640, [F_EGT2] = 650, [F_BARO] = 1005,
+      [F_TANK] = 34,
   };
   memset(out, 0, sizeof(*out));
   out->now = now;
@@ -50,6 +56,7 @@ void sim_state(app_state_t *out, uint32_t now)
   {
     car_set(&out->car, f, v[f], now);
   }
+  out->car.sprint.result = 6.5f;
   sim_faults(&out->scan, now);
 }
 

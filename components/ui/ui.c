@@ -13,7 +13,6 @@
 #define HOLD_MS 3000
 #define PICKER_IDLE_MS 10000
 #define PANEL_IDLE_MS 30000
-#define ALL_FIELDS ((1u << F_COUNT) - 1)
 
 typedef enum { V_PAGE, V_PICKER, V_PANEL, V_CHOICE, V_PARAM } view_t;
 
@@ -104,7 +103,11 @@ static void build(void)
   }
   s_root = box_create(scr, 0, 0, lv_pct(100), lv_pct(100));
   lv_obj_set_event_bubble(s_root, true);  // przytrzymanie pola ma dojść do on_hold
-  uint32_t want = ALL_FIELDS;
+  uint32_t want = 0;  // na listach: wszystko, co da się pokazać; pola tylko do logu nie zwalniają odczytu
+  for (param_t p = 0; p < P_COUNT; p++)
+  {
+    want |= param_fields(p);
+  }
   if (s_view == V_PAGE && s_page == PAGE_FAULTS)
   {
     faults_create(s_root, s_module, s_set->lang, on_module);

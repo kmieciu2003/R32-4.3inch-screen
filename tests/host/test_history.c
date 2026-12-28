@@ -48,10 +48,10 @@ static void a_stall_does_not_squeeze_time(void)
   CHECK(history_tick(&s_h, &s_c, 3100) && !history_tick(&s_h, &s_c, 3900) && history_tick(&s_h, &s_c, 4000));
   CHECK(history_at(&s_h, P_OIL, LAST - 4) == 80 && isnan(history_at(&s_h, P_OIL, LAST - 5)));
 }
-static void all_nine_numbers_are_collected(void)
+static void all_numbers_are_collected(void)
 {
   clear();
-  for (int f = 0; f < F_COUNT; f++) car_set(&s_c, f, 1, 0);
+  for (int f = 0; f < F_COUNT; f++) car_set(&s_c, f, 50, 0);
   history_push(&s_h, &s_c, 0);
   for (param_t p = 0; p < P_COUNT; p++)
   {
@@ -67,7 +67,7 @@ int main(void)
   RUN(the_oldest_falls_out);
   RUN(missing_data_is_a_gap);
   RUN(a_stall_does_not_squeeze_time);
-  RUN(all_nine_numbers_are_collected);
+  RUN(all_numbers_are_collected);
   printf("%d failed\n", s_failed);
   return s_failed != 0;
 }

@@ -8,7 +8,7 @@ typedef enum { LOG_KEEP, LOG_START, LOG_STOP } log_act_t;
 typedef struct { bool rec, used; log_state_t state; } log_logic_t;  // used: ta karta miała już swój log
 
 #define LOG_MIN_FREE_KB 4096
-#define LOG_N 16
+#define LOG_N 35
 
 extern const mlg_field_t LOG_FIELDS[LOG_N];
 

@@ -8,12 +8,15 @@
 #define BUSY_WAIT_MS 300
 #define BUSY_MAX 10
 #define AUX_EVERY_MS 300      // wolne grupy zegarów i DSG; podtrzymuje też kanał (zamyka się po ~1 s ciszy)
-#define SLOW_EVERY 3          // wolna grupa silnika co tyle obiegów
+#define SLOW_EVERY 3          // wolna grupa silnika co tyle obiegów (gdy trwa log: w każdym)
 #define ASK_TIMEOUT_MS 3500
 #define RATIO_AGE_MS 1000     // starsze obroty albo prędkość nie mówią, jaki jest bieg
 
 #define BIT(f) (1u << (f))
-#define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR) | BIT(F_GEAR_REQ))
+#define GEAR_BITS (BIT(F_LEVER) | BIT(F_GEAR) | BIT(F_GEAR_REQ) | BIT(F_GEAR_NEXT))
+#define TEMP_BITS (BIT(F_DSG) | BIT(F_DSG2) | BIT(F_DSG3))
+#define SHAFT_BITS (BIT(F_SHAFT1) | BIT(F_SHAFT2))
+#define TANK_BITS (BIT(F_OUTSIDE) | BIT(F_TANK))
 
 static const struct { uint8_t module; uint16_t our_rx; } CHANNELS[R32_CHANNELS] = {{0x01, 0x300}, {0x07, 0x303}, {0x02, 0x302}};
 
@@ -22,7 +25,13 @@ static const struct { uint8_t ch, group, field, out; } FIELDS[] = {
     {R32_ENGINE, 1, 0, F_RPM},    {R32_ENGINE, 1, 1, F_COOLANT}, {R32_ENGINE, 5, 2, F_SPEED},
     {R32_ENGINE, 4, 1, F_VOLT},   {R32_ENGINE, 4, 3, F_INTAKE},  {R32_ENGINE, 2, 1, F_LOAD},
     {R32_ENGINE, 66, 1, F_BRAKE}, {R32_CLUSTER, 3, 2, F_OIL},    {R32_CLUSTER, 2, 3, F_OUTSIDE},
-    {R32_DSG, 19, 0, F_DSG},
+    {R32_DSG, 19, 0, F_DSG},      {R32_ENGINE, 2, 2, F_INJ},     {R32_ENGINE, 2, 3, F_MAF},
+    {R32_ENGINE, 1, 2, F_TRIM1},  {R32_ENGINE, 1, 3, F_TRIM2},
+    // Do logu: znaczenie ze skanu na postoju i opisów VCDS, do potwierdzenia w jeździe.
+    {R32_ENGINE, 3, 2, F_THROTTLE}, {R32_ENGINE, 3, 3, F_IGN},   {R32_ENGINE, 112, 0, F_EGT1},
+    {R32_ENGINE, 112, 1, F_EGT2}, {R32_ENGINE, 113, 3, F_BARO},  {R32_CLUSTER, 2, 1, F_TANK},
+    {R32_DSG, 19, 1, F_DSG2},     {R32_DSG, 19, 2, F_DSG3},      {R32_DSG, 8, 1, F_SHAFT1},
+    {R32_DSG, 8, 2, F_SHAFT2},
 };
 
 static bool after(uint32_t now, uint32_t t) { return (int32_t)(now - t) >= 0; }
@@ -35,8 +44,8 @@ void r32_want(r32_t *r, uint32_t visible, bool log_all)
   r->log_all = log_all;
   const uint32_t w = wanted_bits(r);
   r->ch[R32_ENGINE].wanted = true;
-  r->ch[R32_CLUSTER].wanted = !r->paused && (w & (BIT(F_OIL) | BIT(F_OUTSIDE)));
-  r->ch[R32_DSG].wanted = !r->paused && (w & (GEAR_BITS | BIT(F_DSG)));
+  r->ch[R32_CLUSTER].wanted = !r->paused && (w & (BIT(F_OIL) | TANK_BITS));
+  r->ch[R32_DSG].wanted = !r->paused && (w & (GEAR_BITS | TEMP_BITS | SHAFT_BITS));
 }
 
 void r32_init(r32_t *r, r32_value_fn cb, void *ctx)
@@ -115,23 +124,24 @@ void r32_rx(r32_t *r, const tp20_frame_t *f, uint32_t now)
   }
 }
 
-// Silnik: 1, 1, 5, [66 dla LAUNCH na ekranie], a co SLOW_EVERY obiegów jedna wolna grupa.
+// Silnik: 1, 1, 5, [66 dla LAUNCH na ekranie], [2 dla logu], a co SLOW_EVERY obiegów jedna wolna grupa.
+// Przy logu wolnych jest więcej, więc idą w każdym obiegu: inaczej wracałyby później niż po CAR_MAX_AGE_MS.
 static uint8_t engine_group(const r32_t *r, r32_chan_t *c)
 {
   const uint32_t w = wanted_bits(r);
   const bool brake = r->visible & BIT(F_BRAKE);
-  uint8_t slow[3];
-  int n = 0;
+  uint8_t slow[6], fast[5] = {1, 1, 5};
+  uint32_t n = 0, nf = 3;
+  if (brake) fast[nf++] = 66;
+  if (r->log_all) fast[nf++] = 2;
   if (w & (BIT(F_VOLT) | BIT(F_INTAKE))) slow[n++] = 4;
-  if (w & BIT(F_LOAD)) slow[n++] = 2;
+  if ((w & (BIT(F_LOAD) | BIT(F_MAF) | BIT(F_INJ))) && !r->log_all) slow[n++] = 2;
+  if (w & (BIT(F_THROTTLE) | BIT(F_IGN))) slow[n++] = 3;
+  if (w & (BIT(F_EGT1) | BIT(F_EGT2))) slow[n++] = 112;
+  if (w & BIT(F_BARO)) slow[n++] = 113;
   if ((w & BIT(F_BRAKE)) && !brake) slow[n++] = 66;
-  const uint32_t fast = brake ? 4 : 3, round = fast * SLOW_EVERY + (n ? 1 : 0), k = c->turn % round;
-  if (k == round - 1 && n)
-  {
-    return slow[c->slow % n];
-  }
-  static const uint8_t FAST[4] = {1, 1, 5, 66};
-  return FAST[k % fast];
+  const uint32_t round = nf * (r->log_all ? 1 : SLOW_EVERY) + (n ? 1 : 0), k = c->turn % round;
+  return n && k == round - 1 ? slow[c->turn / round % n] : fast[k % nf];
 }
 
 static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
@@ -144,7 +154,7 @@ static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
   }
   if (idx == R32_CLUSTER)
   {
-    const bool oil = w & BIT(F_OIL), out = w & BIT(F_OUTSIDE);
+    const bool oil = w & BIT(F_OIL), out = w & TANK_BITS;
     return oil && (!out || c->turn % 2 == 0) ? 3 : 2;
   }
   if (!(w & GEAR_BITS))
@@ -152,21 +162,13 @@ static uint8_t group_of(const r32_t *r, r32_chan_t *c, int idx, bool *paced)
     *paced = true;
     return 19;
   }
-  if (!(w & BIT(F_DSG)))
+  if (!(w & (TEMP_BITS | SHAFT_BITS)))
   {
     return c->turn % 2 ? 2 : 20;
   }
-  static const uint8_t DSG[5] = {20, 2, 20, 2, 19};
-  return DSG[c->turn % 5];
-}
-
-static void next_group(r32_chan_t *c)
-{
-  if (c->group == 4 || c->group == 2 || c->group == 66)
-  {
-    c->slow++;  // ma znaczenie tylko dla silnika
-  }
-  c->turn++;
+  static const uint8_t DSG[4] = {20, 2, 20, 2};
+  const uint32_t k = c->turn % 5;
+  return k < 4 ? DSG[k] : (w & SHAFT_BITS) && (!(w & TEMP_BITS) || c->turn / 5 % 2) ? 8 : 19;
 }
 
 static void dropped(r32_t *r, int idx, const char *why, uint32_t now)
@@ -290,6 +292,15 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
     {
       r->cb(r->ctx, F_GEAR_REQ, req);
     }
+    char next[3] = "";
+    if (n >= 2)
+    {
+      field_text(&f[1], next);
+    }
+    if (!isnan(gear_char(next[1])))
+    {
+      r->cb(r->ctx, F_GEAR_NEXT, gear_char(next[1]));  // przygotowany na drugim sprzęgle
+    }
   }
   else if (group == 2 && n >= 4)
   {
@@ -364,7 +375,7 @@ static void answered(r32_t *r, int idx, uint32_t now)
     c->reads++;
     publish(r, idx, c->group, resp, len, now);
   }
-  next_group(c);  // także po odmowie: takiej grupy nie ma, kanał zostaje
+  c->turn++;  // także po odmowie: takiej grupy nie ma, kanał zostaje
 }
 
 static void step(r32_t *r, int idx, uint32_t now)

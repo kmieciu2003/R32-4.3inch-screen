@@ -1,5 +1,6 @@
 #include "log_logic.h"
 
+#include <math.h>
 #include <string.h>
 #include <strings.h>
 
@@ -7,6 +8,10 @@ const mlg_field_t LOG_FIELDS[LOG_N] = {
     {"RPM", "rpm", 0},    {"Speed", "km/h", 0}, {"Coolant", "C", 0}, {"Oil", "C", 0},          {"DSG oil", "C", 0},      {"Voltage", "V", 2},
     {"Intake", "C", 0},   {"Load", "%", 1},     {"Outside", "C", 0}, {"Gear", "", 0},          {"Lever", "", 0},         {"Brake", "", 0},
     {"Launch", "", 0},    {"Engine link", "", 0}, {"Cluster link", "", 0}, {"DSG link", "", 0},
+    {"Gear requested", "", 0}, {"Gear next", "", 0}, {"Air flow", "g/s", 1}, {"Injection", "ms", 2}, {"Trim 1", "%", 1}, {"Trim 2", "%", 1},
+    {"DSG temp 2", "C", 0}, {"DSG temp 3", "C", 0}, {"Shaft 1", "rpm", 0}, {"Shaft 2", "rpm", 0}, {"Throttle", "%", 1}, {"Ignition", "deg", 1},
+    {"Exhaust 1", "C", 0}, {"Exhaust 2", "C", 0}, {"Air pressure", "mbar", 0}, {"Tank", "l", 0},
+    {"Fuel rate", "l/h", 1}, {"Fuel per 100 km", "l", 1}, {"0-100", "s", 1},
 };
 
 log_act_t log_step(log_logic_t *l, bool card, bool write_ok, uint64_t free_kb)
@@ -45,13 +50,24 @@ int log_next_number(int next, const char *name)
 
 void log_row(const car_t *c, const bool up[R32_CHANNELS], uint32_t now, float out[LOG_N])
 {
-  static const uint8_t FIELD[12] = {F_RPM, F_SPEED, F_COOLANT, F_OIL, F_DSG, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_GEAR, F_LEVER, F_BRAKE};
+  // Kolejność jak w LOG_FIELDS: 12 pól, LAUNCH, 3 stany połączeń, 16 pól, 3 wartości wyliczane.
+  static const uint8_t FIRST[12] = {F_RPM, F_SPEED, F_COOLANT, F_OIL, F_DSG, F_VOLT, F_INTAKE, F_LOAD, F_OUTSIDE, F_GEAR, F_LEVER, F_BRAKE};
+  static const uint8_t MORE[16] = {F_GEAR_REQ, F_GEAR_NEXT, F_MAF, F_INJ, F_TRIM1, F_TRIM2, F_DSG2, F_DSG3,
+                                   F_SHAFT1, F_SHAFT2, F_THROTTLE, F_IGN, F_EGT1, F_EGT2, F_BARO, F_TANK};
+  static const uint8_t DERIVED[3] = {P_FUEL_H, P_FUEL_100, P_SPRINT};
+  memset(out, 0, LOG_N * sizeof(out[0]));
   for (int i = 0; i < 12; i++)
   {
-    if (!car_get(c, FIELD[i], now, &out[i]))
-    {
-      out[i] = 0;
-    }
+    car_get(c, FIRST[i], now, &out[i]);
+  }
+  for (int i = 0; i < 16; i++)
+  {
+    car_get(c, MORE[i], now, &out[16 + i]);
+  }
+  for (int i = 0; i < 3; i++)
+  {
+    const float v = car_value(c, DERIVED[i], now);
+    out[32 + i] = isnan(v) ? 0 : v;
   }
   out[12] = car_launch_ready(c, now);
   for (int i = 0; i < R32_CHANNELS; i++)

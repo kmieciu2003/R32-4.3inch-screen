@@ -30,6 +30,36 @@ static void all_fields_arrive_when_logging(void)
   CHECK(val(F_RPM, 600) && val(F_COOLANT, 79) && val(F_SPEED, 50) && val(F_VOLT, 13.23f) && val(F_INTAKE, 33));
   CHECK(val(F_LOAD, 42) && val(F_BRAKE, 3) && val(F_OIL, 80) && val(F_OUTSIDE, 12) && val(F_DSG, 85));
   CHECK(val(F_LEVER, LEVER_D) && val(F_GEAR, 3));
+  CHECK(val(F_MAF, 3.08f) && val(F_INJ, 2.46f) && val(F_TRIM1, -1.5625f) && val(F_TRIM2, -2.34f));
+  CHECK(val(F_GEAR_REQ, 3) && val(F_GEAR_NEXT, 4) && val(F_DSG2, 67) && val(F_DSG3, 64) && val(F_SHAFT1, 576) && val(F_SHAFT2, 544));
+  CHECK(val(F_THROTTLE, 20) && val(F_IGN, 5.25f) && val(F_EGT1, 220) && val(F_EGT2, 225) && val(F_BARO, 980) && val(F_TANK, 22));
+  for (int f = 0; f < F_COUNT; f++) CHECK(s_val[f].n > 0);
+}
+
+// W aucie jedno zapytanie do silnika trwa do ok. 110 ms, a wartość starsza niż 5 s jest w logu zerem.
+static void every_engine_group_comes_back_in_time_when_logging(void)
+{
+  reset(0, true);
+  run(20000);
+  static uint8_t g[5000];
+  static const uint8_t ALL_GROUPS[] = {1, 2, 3, 4, 5, 66, 112, 113};
+  const int n = requests(0x01, g, NULL, 5000);
+  for (unsigned k = 0; k < sizeof(ALL_GROUPS); k++)
+  {
+    int last = 0, gap = 0;
+    for (int i = 0; i < n; i++) if (g[i] == ALL_GROUPS[k]) { gap = i - last > gap ? i - last : gap; last = i; }
+    CHECK(gap > 0 && gap <= 27 && (g[last] == ALL_GROUPS[k]));
+  }
+}
+
+static void groups_only_for_the_log_are_not_read_without_it(void)
+{
+  uint32_t shown = 0;
+  for (int f = 0; f <= F_TRIM2; f++) shown |= BIT(f);
+  reset(shown, false);
+  run(5000);
+  CHECK(count_group(1, 3) == 0 && count_group(1, 112) == 0 && count_group(1, 113) == 0 && count_group(2, 8) == 0);
+  CHECK(count_group(1, 2) > 0 && count_group(1, 1) >= 5 * count_group(1, 2));  // obroty bez zmian
 }
 
 static void unwanted_channels_are_closed(void)
@@ -272,6 +302,8 @@ static void nothing_but_session_and_groups_is_sent(void)
 int main(void)
 {
   RUN(all_fields_arrive_when_logging);
+  RUN(every_engine_group_comes_back_in_time_when_logging);
+  RUN(groups_only_for_the_log_are_not_read_without_it);
   RUN(unwanted_channels_are_closed);
   RUN(only_needed_groups_are_read);
   RUN(rpm_is_read_twice_as_often_as_speed);

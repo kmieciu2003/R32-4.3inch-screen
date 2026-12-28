@@ -113,6 +113,58 @@ static void both_gears_are_shown_apart(void)
   CHECK(is(P_GEAR, "P") && is(P_GEAR_REQ, "P"));
 }
 
+static void fuel_comes_from_the_air(void)
+{
+  clear();
+  CHECK(is(P_FUEL_H, "—") && is(P_FUEL_100, "—") && is(P_MAF, "—"));
+  put(F_MAF, 3.08f); put(F_INJ, 2.5f); put(F_SPEED, 0);
+  CHECK(is(P_MAF, "3.1") && is(P_FUEL_H, "1.0") && is(P_FUEL_100, "—") && !s.valid);  // na postoju nie ma l/100
+  put(F_MAF, 30); put(F_SPEED, 100);
+  CHECK(is(P_FUEL_H, "9.9") && is(P_FUEL_100, "9.9"));
+  put(F_INJ, 0);  // hamowanie silnikiem: wtrysk odcięty
+  CHECK(is(P_FUEL_H, "0.0") && is(P_FUEL_100, "0.0") && is(P_MAF, "30.0"));
+  put(F_INJ, 10); put(F_MAF, 200); put(F_SPEED, 6);
+  CHECK(is(P_FUEL_100, "99.9"));
+  put(F_TRIM1, -1.56f); put(F_TRIM2, 9.4f);
+  CHECK(is(P_TRIM1, "-1.6") && is(P_TRIM2, "9.4") && s.zone == Z_NONE);
+  put(F_TRIM1, -0.01f); CHECK(is(P_TRIM1, "0.0"));
+}
+
+// Prędkość co step ms: ruch w chwili go, przyspieszenie a km/h na sekundę.
+static void drive(uint32_t from, uint32_t to, uint32_t step, uint32_t go, float a)
+{
+  for (uint32_t t = from; t < to; t += step) car_set(&c, F_SPEED, t <= go ? 0 : (float)(t - go) / 1000 * a, t);
+}
+static float sprint(void) { return car_value(&c, P_SPRINT, 0); }
+static void a_sprint_is_timed_from_standstill_to_100(void)
+{
+  clear();
+  CHECK(is(P_SPRINT, "—"));
+  drive(0, 9000, 300, 1100, 100 / 6.5f);
+  CHECK(fabsf(sprint() - 6.5f) < 0.05f && is(P_SPRINT, "6.5") && s.valid);
+  for (uint32_t t = 9000; t < 60000; t += 300) car_set(&c, F_SPEED, 0, t);
+  CHECK(fabsf(sprint() - 6.5f) < 0.05f);  // wynik zostaje
+  drive(60000, 70000, 300, 61000, 100 / 8.0f);
+  CHECK(fabsf(sprint() - 8) < 0.05f);
+  clear();
+  drive(0xFFFFF000u, 0xFFFFFFF0u, 300, 0xFFFFFFF0u, 0);
+  for (uint32_t k = 0; k < 40; k++) car_set(&c, F_SPEED, (float)k * 5, k * 300);  // przez przewinięcie zegara
+  CHECK(fabsf(sprint() - 6) < 0.3f);
+}
+static void other_drives_give_no_sprint(void)
+{
+  clear();
+  for (uint32_t k = 0; k < 40; k++) car_set(&c, F_SPEED, 40 + (float)k * 3, k * 300);  // bez postoju
+  CHECK(isnan(sprint()));
+  clear();
+  drive(0, 60000, 300, 1100, 2);  // 50 s do setki: zwykła jazda
+  CHECK(isnan(sprint()));
+  clear();
+  drive(0, 4000, 300, 1100, 15);
+  drive(6000, 12000, 300, 1100, 15);  // 2 s bez odczytów
+  CHECK(isnan(sprint()));
+}
+
 static void a_param_asks_for_its_fields(void)
 {
   CHECK(param_fields(P_OIL) == 1u << F_OIL);
@@ -120,7 +172,9 @@ static void a_param_asks_for_its_fields(void)
   CHECK(param_fields(P_LAUNCH) == (1u << F_LEVER | 1u << F_SPEED | 1u << F_BRAKE | 1u << F_COOLANT | 1u << F_OIL | 1u << F_DSG));
   int n = 0;
   for (int p = 0; p < P_COUNT; p++) n += param_numeric(p);
-  CHECK(n == 9 && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
+  CHECK(param_fields(P_FUEL_H) == (1u << F_MAF | 1u << F_INJ) && param_fields(P_FUEL_100) == (1u << F_MAF | 1u << F_INJ | 1u << F_SPEED));
+  CHECK(param_fields(P_SPRINT) == 1u << F_SPEED && param_fields(P_TRIM2) == 1u << F_TRIM2);
+  CHECK(n == 14 && !param_numeric(P_SPRINT) && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
   CHECK(param_fields(P_GEAR) == (1u << F_GEAR | 1u << F_LEVER) && param_fields(P_GEAR_REQ) == (1u << F_GEAR_REQ | 1u << F_LEVER));
 }
 
@@ -133,6 +187,9 @@ int main(void)
   RUN(an_old_value_disappears);
   RUN(launch_tells_the_first_thing_missing);
   RUN(both_gears_are_shown_apart);
+  RUN(fuel_comes_from_the_air);
+  RUN(a_sprint_is_timed_from_standstill_to_100);
+  RUN(other_drives_give_no_sprint);
   RUN(a_param_asks_for_its_fields);
   printf("%d failed\n", s_failed);
   return s_failed != 0;

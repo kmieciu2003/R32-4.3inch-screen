@@ -16,8 +16,9 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
 
 ## Obsługa
 - **Machnięcie w bok** zmienia stronę: Bieg, Zegar, Siatka, Wykres, Błędy.
-- **Dotknięcie pola** otwiera listę 13 parametrów: obroty, prędkość, dźwignia z biegiem, bieg aktualny, bieg zadany, olej, DSG, płyn, napięcie, dolot,
-  obciążenie, temperatura zewnętrzna i LAUNCH. Listwa u góry i wykres przyjmują tylko 9 wartości liczbowych.
+- **Dotknięcie pola** otwiera listę 19 parametrów: obroty, prędkość, dźwignia z biegiem, bieg aktualny, bieg zadany, olej, DSG, płyn, napięcie, dolot,
+  obciążenie, temperatura zewnętrzna, LAUNCH, spalanie (l/h i l/100 km), masa powietrza, korekty mieszanki obu rzędów i czas 0-100 km/h.
+  Listwa u góry i wykres przyjmują tylko 14 wartości liczbowych.
 - **Przytrzymanie 3 s** otwiera ustawienia: jasność, motyw, język (polski, angielski), powrót do domyślnego układu.
   Płytka nie reguluje podświetlenia, więc suwak przyciemnia kolory.
 - **Ustawienia → Parametry:** lista wszystkich parametrów. Dotknięty można wyłączyć z listy wyboru i ustawić mu próg
@@ -28,6 +29,9 @@ pokazuje i kasuje błędy, a po włożeniu karty microSD sam zapisuje log dla Me
   a po wyłączeniu zasilania zaczyna się od nowa.
 - **Błędy:** SKANUJ odczytuje 18 modułów. KASUJ działa po przytrzymaniu przez 2 s i dotyczy jednego modułu.
 - „—” oznacza brak danych. Wartość znika najpóźniej 5 s po ostatnim odczycie.
+- **Spalanie** jest liczone z masy powietrza, więc przy pełnym gazie (bogata mieszanka) jest zaniżone. l/100 km od 5 km/h.
+- **0-100 km/h** mierzy się samo przy każdym ruszeniu z postoju; zostaje ostatni wynik. Prędkość przychodzi co 0,2-0,5 s,
+  więc chwile startu i setki są wyliczane między odczytami. Powyżej 30 s to zwykła jazda i nie jest zapisywana.
 - LAUNCH pokazuje pierwszy niespełniony warunek startu. Progi są szacunkowe, a stanu ESP ekran nie sprawdza.
 
 ### ABS
@@ -40,6 +44,11 @@ Karta musi mieć **FAT32**. Log rusza sam po jej wykryciu (czerwona kropka w rog
 `r32_0001.mlg` i kolejnych plików. Każde włożenie karty i każde włączenie zaczyna nowy plik. Poniżej 4 MB wolnego miejsca
 zapis staje, stare pliki zostają. Brak danych jest zapisywany jako 0, a pola `Engine link`, `Cluster link` i `DSG link`
 mówią, czy połączenie wtedy działało.
+
+Plik ma 35 pól: wszystkie wartości z ekranu oraz bieg przygotowany, czas wtrysku, dwie dodatkowe temperatury DSG, obroty wałków,
+przepustnicę, kąt zapłonu, temperatury spalin, ciśnienie powietrza i paliwo w baku. **Jeszcze niepotwierdzone w jeździe:**
+`Throttle`, `Ignition`, `Exhaust 1/2`, `Air pressure` i `Tank`. Podczas logu silnik ma więcej grup do odczytania,
+więc obroty odświeżają się o ok. jedną trzecią rzadziej, a wolne pola co kilka sekund.
 
 `python3 tools/mlgcheck.py <katalog>` sprawdza sumy kontrolne i odstępy.
 

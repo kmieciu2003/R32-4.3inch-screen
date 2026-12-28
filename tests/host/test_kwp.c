@@ -28,6 +28,9 @@ static void formulas_give_the_values_vcds_shows(void)
   CHECK(near(dec(0x1A, 0, 66), 66));
   CHECK(near(dec(0x12, 250, 32), 320));      // mbar
   CHECK(near(dec(0x36, 67, 54), 17206));
+  CHECK(near(dec(0x19, 43, 2), 3.08f));      // air, g/s
+  CHECK(near(dec(0x1B, 75, 135), 5.25f) && near(dec(0x1B, 75, 124), -3));  // ignition, deg
+  CHECK(near(dec(0x13, 100, 22), 22));       // fuel in the tank, l
 }
 
 static void an_unknown_formula_or_text_gives_no_value(void)
