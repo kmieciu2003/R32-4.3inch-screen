@@ -55,8 +55,8 @@ static void all_numbers_are_collected(void)
   history_push(&s_h, &s_c, 0);
   for (param_t p = 0; p < P_COUNT; p++)
   {
-    CHECK(param_numeric(p) == !isnan(history_at(&s_h, p, LAST)));
-    if (param_numeric(p)) CHECK((history_fields() & param_fields(p)) == param_fields(p));
+    CHECK(param_charted(p) == !isnan(history_at(&s_h, p, LAST)));
+    if (param_charted(p)) CHECK((history_fields() & param_fields(p)) == param_fields(p));
     if (param_numeric(p)) CHECK(PARAMS[p].chart_max > PARAMS[p].chart_min);
   }
   CHECK(!(history_fields() & (1u << F_BRAKE)));  // hamulec zwalniałby odczyt obrotów

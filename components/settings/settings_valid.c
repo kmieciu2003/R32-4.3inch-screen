@@ -21,7 +21,7 @@ bool settings_valid(const settings_t *s)
 {
   return params(s->big, SLOTS_BIG) && params(s->dial, SLOTS_DIAL) && params(s->grid, SLOTS_GRID) &&
          params(s->chart, SLOTS_CHART) &&
-         param_numeric(s->big[0]) && param_numeric(s->chart[0]) && param_numeric(s->chart[1]) && s->page <= 3 && s->bright >= BRIGHT_MIN && s->bright <= 100 && s->light <= 1 &&
+         param_numeric(s->big[0]) && param_charted(s->chart[0]) && param_charted(s->chart[1]) && s->page <= 3 && s->bright >= BRIGHT_MIN && s->bright <= 100 && s->light <= 1 &&
          s->lang < LANG_COUNT;
 }
 

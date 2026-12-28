@@ -49,7 +49,8 @@ typedef struct { float cold, warn, crit; } limits_t;
 limits_t car_limits(param_t p);
 void car_set_limits(param_t p, limits_t l);
 
-bool param_numeric(param_t p);
+bool param_numeric(param_t p);  // ma zakres: pasek, progi, listwa u góry
+bool param_charted(param_t p);  // ma skalę wykresu; także biegi, które zakresu nie mają
 uint32_t param_fields(param_t p);  // bity 1u << r32_field_t potrzebne do pokazania parametru
 
 void car_set(car_t *c, r32_field_t f, float v, uint32_t now);

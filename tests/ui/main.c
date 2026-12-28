@@ -195,7 +195,7 @@ static void no_label_leaves_its_box(void)
           s_set = SETTINGS_DEFAULT;
           s_set.lang = (uint8_t)lang;
           memset(s_set.big, p, SLOTS_BIG); memset(s_set.dial, p, SLOTS_DIAL); memset(s_set.grid, p, SLOTS_GRID); memset(s_set.chart, p, SLOTS_CHART);
-          if (page == PAGE_CHART && !param_numeric(p)) continue;
+          if (page == PAGE_CHART && !param_charted(p)) continue;
           if (!param_numeric(p)) s_set.big[0] = P_RPM;
           open_page(page);
           check_labels(s_box);
@@ -714,12 +714,35 @@ static void chart_tiles_open_the_list_of_numbers(void)
 {
   open_chart();
   press(600, 420, 60);
-  CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG") && !see("BIEG AKT.") && see("1/2 →"));
+  CHECK(see(PICKER) && see("OBCIĄŻENIE") && !see("LAUNCH") && !see("BIEG") && see("BIEG AKT.") && see("1/2 →"));
   tap("NAPIĘCIE");
   CHECK(s_set.chart[1] == P_VOLT && s_set.chart[0] == P_OIL && ui_page() == PAGE_CHART);
   CHECK(see("14.2") && see("max 15") && see("min 12") && see("11.5") && see("16"));
 }
 
+static void both_gears_go_on_the_chart(void)
+{
+  open_chart();
+  press(200, 420, 60);
+  turn_to("BIEG ZAD.");
+  tap("BIEG ZAD.");
+  press(600, 420, 60);
+  turn_to("BIEG AKT.");
+  tap("BIEG AKT.");
+  CHECK(s_set.chart[0] == P_GEAR_REQ && s_set.chart[1] == P_GEAR && ui_page() == PAGE_CHART);
+  CHECK(see("BIEG ZAD.") && see("BIEG AKT.") && see("6"));
+  memset(ui_history(), 0, sizeof(history_t));
+  for (int i = 0; i < HISTORY_LEN; i++)
+  {
+    put(F_GEAR_REQ, (float)(i / 100 + 1));
+    put(F_GEAR, (float)(i < 20 ? 1 : (i - 20) / 100 + 1));  // tu zadany wyprzedza o 20 s, żeby było to widać na obrazie
+    history_push(ui_history(), &s_app.car, s_app.now);
+  }
+  redraw();
+  CHECK(dot(110, P_GEAR_REQ, 2) == pixel(TH_ACCENT) && dot(110, P_GEAR, 1) == pixel(TH_SERIES2));
+  CHECK(dot(550, P_GEAR_REQ, 6) == pixel(TH_ACCENT));
+  save("wykres-biegi");
+}
 static void holding_a_chart_tile_opens_the_panel(void)
 {
   open_chart();
@@ -1088,6 +1111,7 @@ int main(int argc, char **argv)
   RUN(a_new_sample_redraws_the_line);
   RUN(chart_tiles_open_the_list_of_numbers);
   RUN(the_number_keeps_its_size);
+  RUN(both_gears_go_on_the_chart);
   RUN(holding_a_chart_tile_opens_the_panel);
   RUN(the_chart_spans_the_screen);
   RUN(opening_the_page_does_not_scan);

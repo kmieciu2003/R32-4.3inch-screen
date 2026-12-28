@@ -6,7 +6,7 @@
 // Lista parametrów na cały ekran, z bieżącymi wartościami. done(P_COUNT): zamknięto bez wyboru.
 // page < 0: strona z bieżącym parametrem; on_page: trzeba zbudować listę od nowa z tą stroną.
 // done i on_page są wołane ze zdarzenia obiektu listy: nie usuwać jej w środku.
-void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const settings_t *s, int page, void (*done)(param_t), void (*on_page)(int));
+void picker_create(lv_obj_t *parent, param_t current, bool (*fits)(param_t), const settings_t *s, int page, void (*done)(param_t), void (*on_page)(int));
 void picker_update(const app_state_t *a);
 
 // Gdy pól jest za mało, przedostatnie przełącza strony: "1/2 →". Testy zmniejszają siatkę.

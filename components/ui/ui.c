@@ -126,7 +126,7 @@ static void build(void)
   else if (s_view == V_PICKER)
   {
     int n;
-    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set, s_list_page, on_picked, on_list_page);
+    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART ? param_charted : s_page == 0 && s_slot == 0 ? param_numeric : NULL, s_set, s_list_page, on_picked, on_list_page);
   }
   else if (s_view == V_CHOICE)
   {

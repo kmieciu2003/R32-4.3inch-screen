@@ -45,6 +45,8 @@ static void a_save_comes_back(void)
   b.s.chart[1] = P_VOLT;
   settings_t s = SETTINGS_DEFAULT;
   CHECK(settings_unpack(&b, sizeof(b), &s) && s.chart[1] == P_VOLT);
+  b.s.chart[0] = P_GEAR_REQ; b.s.chart[1] = P_GEAR;
+  CHECK(settings_unpack(&b, sizeof(b), &s) && s.chart[0] == P_GEAR_REQ && s.chart[1] == P_GEAR);
 }
 static void a_strange_save_changes_nothing(void)
 {

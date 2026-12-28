@@ -174,6 +174,7 @@ static void a_param_asks_for_its_fields(void)
   for (int p = 0; p < P_COUNT; p++) n += param_numeric(p);
   CHECK(param_fields(P_FUEL_H) == (1u << F_MAF | 1u << F_INJ) && param_fields(P_FUEL_100) == (1u << F_MAF | 1u << F_INJ | 1u << F_SPEED));
   CHECK(param_fields(P_SPRINT) == 1u << F_SPEED && param_fields(P_TRIM2) == 1u << F_TRIM2);
+  CHECK(param_charted(P_GEAR) && param_charted(P_GEAR_REQ) && param_charted(P_OIL) && !param_charted(P_LEVER) && !param_charted(P_LAUNCH) && !param_charted(P_SPRINT));
   CHECK(n == 14 && !param_numeric(P_SPRINT) && !param_numeric(P_LEVER) && !param_numeric(P_LAUNCH) && !param_numeric(P_GEAR) && !param_numeric(P_GEAR_REQ));
   CHECK(param_fields(P_GEAR) == (1u << F_GEAR | 1u << F_LEVER) && param_fields(P_GEAR_REQ) == (1u << F_GEAR_REQ | 1u << F_LEVER));
 }

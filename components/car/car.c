@@ -17,8 +17,8 @@ const param_def_t PARAMS[P_COUNT] = {
     [P_LOAD] = {T_LOAD, T_U_PCT, 0, 100, 0, 0, NAN, NAN, NAN, 0, 100, 5},
     [P_OUTSIDE] = {T_OUTSIDE, T_U_C, -30, 50, 0, 0, 3, NAN, NAN, -30, 50, 1},
     [P_LAUNCH] = {T_LAUNCH, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
-    [P_GEAR] = {T_GEAR, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
-    [P_GEAR_REQ] = {T_GEAR_REQ, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, 0, 0, 0},
+    [P_GEAR] = {T_GEAR, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, -2, 6, 0},
+    [P_GEAR_REQ] = {T_GEAR_REQ, T_EMPTY, 0, 0, 0, 0, NAN, NAN, NAN, -2, 6, 0},
     [P_FUEL_H] = {T_FUEL_H, T_U_LH, 0, 80, 1, 0, NAN, NAN, NAN, 0, 80, 1},
     [P_FUEL_100] = {T_FUEL_100, T_U_L100, 0, 40, 1, 0, NAN, NAN, NAN, 0, 40, 0.5f},
     [P_MAF] = {T_MAF, T_U_GS, 0, 240, 1, 0, NAN, NAN, NAN, 0, 240, 5},
@@ -41,6 +41,7 @@ void car_set_limits(param_t p, limits_t l)
   s_changed[p] = true;
 }
 
+bool param_charted(param_t p) { return PARAMS[p].chart_max > PARAMS[p].chart_min; }
 bool param_numeric(param_t p) { return PARAMS[p].max > PARAMS[p].min; }
 
 static r32_field_t field_of(param_t p)

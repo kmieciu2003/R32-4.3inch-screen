@@ -58,7 +58,7 @@ void picker_last(lv_obj_t *parent, const char *text, lv_event_cb_t cb, int items
   text_cell(parent, picker_cells - 1, text, cb, P_COUNT);
 }
 
-void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const settings_t *s, int page, void (*done)(param_t), void (*on_page)(int))
+void picker_create(lv_obj_t *parent, param_t current, bool (*fits)(param_t), const settings_t *s, int page, void (*done)(param_t), void (*on_page)(int))
 {
   s_lang = s->lang;
   s_done = done;
@@ -69,7 +69,7 @@ void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const s
   for (param_t p = 0; p < P_COUNT; p++)
   {
     // Wyłączony w ustawieniach zostaje na liście tylko wtedy, gdy to pole właśnie go pokazuje.
-    if ((numeric_only && !param_numeric(p)) || (p != current && !settings_offered(s, p)))
+    if ((fits != NULL && !fits(p)) || (p != current && !settings_offered(s, p)))
     {
       continue;
     }
