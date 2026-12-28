@@ -1,0 +1,23 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>R32 4,3" – makiety ekranu błędów</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#2a2e35;color:#dde3ea;font-family:Inter,sans-serif;padding:24px;width:860px}
+h2{font-size:18px;margin:0 0 8px}
+.s{position:relative;width:800px;height:480px;background:#05070a;overflow:hidden;margin-bottom:32px;color:#fff}
+.m{position:absolute;width:125px;height:120px;background:#0e141c;border:2px solid #1c2633;border-radius:12px;padding:12px 8px;font-size:19px;font-weight:500;color:#cfd8e3}
+.m b{position:absolute;left:8px;bottom:10px;font-size:32px;color:#35d0a5}
+.e{border-color:#ff3b30;background:#2c0f0d}.e b{color:#ff3b30}.w{border-color:#ffb020;background:#3a2a05}.w b{color:#ffb020}
+.x{opacity:.5}.x b{color:#9aa8ba;font-size:20px}
+.btn{position:absolute;border:3px solid;border-radius:14px;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.a{position:absolute;white-space:nowrap}
+.c{position:absolute;left:12px;right:12px;height:92px;background:#0e141c;border:2px solid #1c2633;border-radius:12px}
+.c .k{left:14px;top:8px;font-size:34px;font-weight:700}.c .p{left:150px;top:16px;font-size:24px}.c .st{right:14px;top:18px;font-size:20px}.c .d{left:14px;top:56px;font-size:20px;color:#9aa8ba}
+</style><body><script>
+const M=[['silnik','3','e'],['DSG','OK'],['ABS','1','w'],['doświetl.','OK'],['zegary','OK'],['wspomag.','OK'],['Haldex','OK'],['gateway','OK'],['Bordnetz','OK'],['KSG','2','e'],['drzwi 1','OK'],['drzwi 2','OK'],['drzwi 3','OK'],['drzwi 4','OK'],['J0527','OK'],['Climatr.','2','e'],['0x05 ?','brak odp.','x'],['0x14 ?','brak odp.','x']];
+let g='<div class="a" style="left:16px;top:16px;font-size:28px;font-weight:700">BŁĘDY</div><div class="a" style="left:16px;top:52px;font-size:20px;color:#9aa8ba">8 błędów w 4 modułach</div><div class="btn" style="right:12px;top:12px;width:240px;height:68px;color:#35d0a5">SKANUJ</div>'
++M.map((m,i)=>`<div class="m ${m[2]||''}" style="left:${12+(i%6)*130}px;top:${94+(i/6|0)*127}px">${m[0]}<b>${m[1]}</b></div>`).join('');
+const C=[['16875','P0491','aktywny','powietrze wtórne, rząd 1: za mały przepływ','#ff3b30'],['16876','P0492','aktywny','powietrze wtórne, rząd 2: za mały przepływ','#ff3b30'],['17522','P1114','w pamięci','brak opisu','#ffb020']];
+let d='<div class="btn" style="left:12px;top:12px;width:120px;height:68px;color:#9aa8ba;font-size:38px">←</div><div class="a" style="left:152px;top:14px;font-size:28px;font-weight:700">SILNIK</div><div class="a" style="left:152px;top:50px;font-size:20px;color:#9aa8ba">3 błędy · 0x01</div><div class="btn" style="right:12px;top:12px;width:320px;height:68px;color:#ff3b30"><i style="position:absolute;left:0;top:0;bottom:0;width:40%;background:#5a1613"></i><span style="position:relative">KASUJ: trzymaj 2 s</span></div>'
++C.map((c,i)=>`<div class="c" style="top:${94+i*100}px"><div class="a k" style="color:${c[4]}">${c[0]}</div><div class="a p">${c[1]}</div><div class="a st" style="color:${c[4]}">${c[2]}</div><div class="a d">${c[3]}</div></div>`).join('');
+document.body.innerHTML='<h2>4. Błędy: lista modułów</h2><div class="s">'+g+'</div><h2>4a. Błędy: szczegóły modułu (po dotknięciu)</h2><div class="s">'+d+'</div>';
+</script></body></html>

@@ -1,0 +1,35 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>R32 4,3" – makiety ekranu głównego</title>
+<style>
+*{box-sizing:border-box;margin:0}
+.n .v small{position:absolute;left:auto;top:auto;display:none}.n .l::after{content:attr(data-u);position:absolute;left:104px;color:#6f7d90}
+body{background:#2a2e35;color:#dde3ea;font-family:Inter,sans-serif;padding:24px;width:860px}
+h2{font-size:18px;margin:0 0 8px}
+.s{position:relative;width:800px;height:480px;background:#05070a;overflow:hidden;margin-bottom:32px;font-variant-numeric:tabular-nums;color:#fff}
+.t{position:absolute;background:#0e141c;border:2px solid #1c2633;border-radius:14px}
+.t .l{position:absolute;left:16px;top:12px;font-size:24px;font-weight:500;color:#9aa8ba}
+.t .v{position:absolute;left:14px;bottom:26px;font-weight:700;line-height:1;letter-spacing:-2px;white-space:nowrap}
+.t .v small{font-size:26px;font-weight:500;color:#9aa8ba;letter-spacing:0;margin-left:8px}
+.b{position:absolute;left:16px;right:16px;bottom:12px;height:8px;border-radius:4px;background:#18202b}
+.b i{display:block;height:8px;border-radius:4px;background:#35d0a5}
+.cold .v{color:#4aa8ff}.cold .b i{background:#4aa8ff}
+.warn{background:#3a2a05;border-color:#ffb020}.warn .v,.warn .l{color:#ffb020}.warn .b i{background:#ffb020}
+svg{position:absolute;left:0;top:0}
+</style><body><script>
+const E=(x,y,w,h,l,v,u,p,fs,c='')=>`<div class="t ${c}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="l" data-u="${u}">${l}</div><div class="v" style="font-size:${fs}px">${v}<small>${u}</small></div>${p==null?'':`<div class="b"><i style="width:${p}%"></i></div>`}</div>`;
+const P=(cx,cy,r,a)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
+const A=(cx,cy,r,a,b,c,w)=>{const[p,q]=P(cx,cy,r,a),[s,t]=P(cx,cy,r,b);return`<path d="M${p} ${q}A${r} ${r} 0 ${b-a>180?1:0} 1 ${s} ${t}" fill="none" stroke="${c}" stroke-width="${w}"/>`};
+const S=(n,h)=>`<h2>${n}</h2><div class="s" id="${n[0]}">${h}</div>`;
+const T=(x,y,s,t,c='#fff',w=700)=>`<text x="${x}" y="${y}" font-size="${s}" fill="${c}" font-weight="${w}" text-anchor="middle" font-family="Inter">${t}</text>`;
+// 1: zegar + 4 kafelki
+let g='<svg width="800" height="480">'+A(212,236,186,135,405,'#18202b',30)+A(212,236,186,135,135+270*3250/7000,'#35d0a5',30)+A(212,236,206,135+270*6000/7000,135+270*6500/7000,'#ffb020',6)+A(212,236,206,135+270*6500/7000,405,'#ff3b30',6)
++T(212,262,104,'3250')+T(212,306,28,'obr/min','#9aa8ba',500)+T(212,424,28,'OBROTY','#cfd8e3',500)+'</svg>';
+let one=g+E(434,8,175,228,'BIEG','D4','',null,92)+E(617,8,175,228,'OLEJ','103','°C',57,76,'n')+E(434,244,175,228,'DSG','117','°C',70,76,'warn n')+E(617,244,175,228,'PŁYN','90','°C',55,76,'n');
+// 2: listwa obrotow, bieg w srodku
+let seg='';for(let i=0;i<35;i++){const r=(i+1)*200,on=r<=3250;const c=r>6500?'#ff3b30':r>6000?'#ffb020':'#35d0a5';seg+=`<rect x="${10+i*22.4}" y="40" width="18" height="34" rx="3" fill="${c}" opacity="${on?1:.16}"/>`}
+let two='<svg width="800" height="480">'+seg+T(66,30,24,'OBROTY','#9aa8ba',500)+T(735,31,30,'3250')+T(412,300,250,"4")+T(300,142,64,"D","#35d0a5")+T(400,404,84,'87')+T(400,442,26,'km/h','#9aa8ba',500)+'</svg>'
++E(8,84,250,190,'OLEJ','103','°C',57,92)+E(8,282,250,190,'PŁYN','90','°C',55,92)+E(542,84,250,190,'DSG','117','°C',70,92,'warn')+E(542,282,250,190,'NAPIĘCIE','14.2','V',70,84);
+// 3: siatka 3x2
+let W=256,H=228,three=[['OBROTY','3250','',46,88],['BIEG','D4','',null,104],['PRĘDKOŚĆ','87','km/h',33,88],['OLEJ','103','°C',57,96],['DSG','117','°C',70,96,'warn'],['PŁYN','90','°C',55,96]]
+.map((k,i)=>E(8+(i%3)*(W+8),8+(i/3|0)*(H+8),W,H,...k)).join('');
+document.body.innerHTML=S('1. Zegar + 4 kafelki',one)+S('2. Bieg w środku, listwa obrotów',two)+S('3. Siatka 6 kafelków',three);
+</script></body></html>

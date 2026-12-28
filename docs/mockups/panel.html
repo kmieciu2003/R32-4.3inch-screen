@@ -1,0 +1,18 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>R32 4,3" – makieta panelu</title>
+<style>
+*{box-sizing:border-box;margin:0}body{background:#2a2e35;color:#dde3ea;font-family:Inter,sans-serif;padding:24px;width:860px}h2{font-size:18px;margin:0 0 8px}
+.s{--bg:#05070a;--p:#0e141c;--b:#1c2633;--t:#fff;--x:#9aa8ba;--a:#35d0a5;--on:#06301f;--tr:#18202b;position:relative;width:800px;height:480px;background:var(--bg);color:var(--t);margin-bottom:32px;overflow:hidden}
+.s.j{--bg:#e9edf2;--p:#fff;--b:#cfd6df;--t:#0d1117;--x:#5b6676;--a:#0e9f78;--on:#d8f5ea;--tr:#d9dfe6}
+.s>*{position:absolute}.r{left:12px;right:12px;height:84px;background:var(--p);border:2px solid var(--b);border-radius:12px}.r>*{position:absolute}
+.n{left:16px;top:25px;font-size:24px;font-weight:500}
+.q{top:8px;width:170px;height:64px;border:2px solid var(--b);border-radius:10px;font-size:24px;font-weight:600;color:var(--x);display:flex;align-items:center;justify-content:center}.q.o{border-color:var(--a);background:var(--on);color:var(--a)}
+.f{font-size:20px;color:var(--x)}.f b{color:var(--a)}
+</style><body><script>
+const s=(j,z,m)=>`<h2>${z}</h2><div class="s ${j}"><div style="left:20px;top:22px;font-size:28px;font-weight:700">USTAWIENIA</div><div class="q" style="right:12px;top:10px;width:180px;color:var(--t)">ZAMKNIJ</div>
+<div class="r" style="top:86px"><div class="n">Jasność</div><div style="left:190px;top:34px;width:450px;height:14px;border-radius:7px;background:var(--tr)"></div><div style="left:190px;top:34px;width:315px;height:14px;border-radius:7px;background:var(--a)"></div><div style="left:483px;top:19px;width:44px;height:44px;border-radius:50%;background:var(--a)"></div><div style="right:18px;top:22px;font-size:30px;font-weight:700">76%</div></div>
+<div class="r" style="top:178px"><div class="n">Motyw</div><div class="q ${m?'':'o'}" style="left:410px">ciemny</div><div class="q ${m?'o':''}" style="left:590px">jasny</div></div>
+<div class="r" style="top:270px"><div class="n">Język</div><div class="q o" style="left:410px">polski</div><div class="q" style="left:590px">English</div></div>
+<div class="r" style="top:362px"><div class="n">Układ ekranów</div><div class="q" style="left:410px;width:350px">przywróć domyślny</div></div>
+<div class="f" style="left:20px;top:452px">silnik <b>OK</b> · zegary <b>OK</b> · DSG <b>OK</b></div><div class="f" style="right:20px;top:452px">wersja 0.1</div></div>`;
+document.body.innerHTML=s('','Ustawienia: motyw ciemny',0)+s('j','Ustawienia: motyw jasny',1);
+</script></body></html>
