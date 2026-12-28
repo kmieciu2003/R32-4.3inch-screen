@@ -4,6 +4,7 @@
 #include "dtc_text.h"
 #include "lvgl.h"
 #include "pages.h"
+#include "picker.h"
 #include "settings.h"
 #include "sim.h"
 #include "theme.h"
@@ -541,6 +542,64 @@ static void a_value_without_a_scale_has_no_limits(void)
   CHECK(see("włączony") && !see("przywróć domyślne"));
 }
 
+static void pages_are_counted(void)
+{
+  CHECK(picker_pages(0) == 1 && picker_pages(11) == 1 && picker_per_page(11) == 11);
+  CHECK(picker_pages(12) == 2 && picker_per_page(12) == 10 && picker_pages(20) == 2 && picker_pages(21) == 3);
+}
+static void all_eleven_fit_without_a_page_button(void)
+{
+  fresh();
+  press(133, 179, 60);
+  CHECK(see(PICKER) && !see("1/1 →") && !see("1/2 →"));
+}
+// Siatka na 6 pól: 4 parametry, przełącznik stron, zamknięcie.
+static void the_picker_turns_pages(void)
+{
+  picker_cells = 6;
+  fresh();
+  press(133, 179, 60);  // olej jest czwarty
+  CHECK(see("1/3 →") && see("OLEJ") && see("OBROTY") && !see("DSG"));
+  tap("1/3 →");
+  CHECK(see("2/3 →") && see("DSG") && see("DOLOT") && !see("OLEJ") && s_saves == 0);
+  tap("2/3 →");
+  CHECK(see("3/3 →") && see("OBCIĄŻENIE") && see("LAUNCH") && see("ZAMKNIJ"));
+  tap("3/3 →");
+  CHECK(see("1/3 →"));
+  tap("1/3 →");
+  tap("DOLOT");
+  CHECK(s_set.big[3] == P_INTAKE && !see(PICKER));
+  press(133, 179, 60);
+  CHECK(see("2/3 →") && see("DOLOT"));  // otwiera się tam, gdzie jest bieżący
+  picker_cells = PICKER_CELLS;
+}
+static void switched_off_values_shorten_the_pages(void)
+{
+  picker_cells = 6;
+  fresh();
+  for (param_t p = P_DSG; p < P_COUNT; p++) settings_offer(&s_set, p, p == P_LAUNCH);
+  press(133, 179, 60);
+  CHECK(see(PICKER) && see("OLEJ") && see("LAUNCH") && see("ZAMKNIJ") && !see("1/2 →"));
+  picker_cells = PICKER_CELLS;
+}
+static void the_settings_list_turns_pages_and_stays(void)
+{
+  picker_cells = 6;
+  fresh();
+  open_choice();
+  CHECK(see("1/3 →"));
+  tap("1/3 →");
+  tap("PŁYN");
+  CHECK(!see(CHOICE));
+  tap("GOTOWE");
+  CHECK(see(CHOICE) && see("2/3 →") && see("PŁYN"));  // wraca na tę samą stronę
+  tap("GOTOWE");
+  CHECK(see(PANEL));
+  tap("włączone: 11 z 11");
+  CHECK(see("1/3 →"));
+  picker_cells = PICKER_CELLS;
+}
+
 static void overlays_fit_in_both_languages(void)
 {
   for (int lang = 0; lang < LANG_COUNT; lang++)
@@ -923,6 +982,11 @@ static void pictures(void)
   ui_create(&s_set, changed);
   run(100);
   save("wykres-obroty");
+  picker_cells = 8;
+  fresh();
+  press(133, 179, 60);
+  save("lista-strony");
+  picker_cells = PICKER_CELLS;
   for (int light = 0; light < 2; light++)
   {
     fresh();
@@ -985,6 +1049,11 @@ int main(int argc, char **argv)
   RUN(limits_change_with_buttons);
   RUN(limits_reach_every_page);
   RUN(a_value_without_a_scale_has_no_limits);
+  RUN(pages_are_counted);
+  RUN(all_eleven_fit_without_a_page_button);
+  RUN(the_picker_turns_pages);
+  RUN(switched_off_values_shorten_the_pages);
+  RUN(the_settings_list_turns_pages_and_stays);
   RUN(overlays_fit_in_both_languages);
   RUN(both_lines_follow_their_scales);
   RUN(a_gap_is_not_bridged);

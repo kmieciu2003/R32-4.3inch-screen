@@ -2,11 +2,16 @@
 #include "theme.h"
 #include "widgets.h"
 
+#include <stdio.h>
+
 #define COLS 4
 #define CELL_W 190
 #define CELL_H PICKER_CELL_H
 #define TOP 44
-_Static_assert(P_COUNT < COLS * 3, "siatka jest pełna, potrzebne przewijanie");
+
+int picker_cells = PICKER_CELLS;
+int picker_per_page(int items) { return items < picker_cells ? picker_cells - 1 : picker_cells - 2; }
+int picker_pages(int items) { return items == 0 ? 1 : (items + picker_per_page(items) - 1) / picker_per_page(items); }
 
 typedef struct { param_t p; lv_obj_t *value, *unit; } cell_t;
 static cell_t s_cell[P_COUNT];
@@ -30,19 +35,37 @@ lv_obj_t *picker_name(lv_obj_t *cell, param_t p, lang_t l)
   return o;
 }
 
-void picker_last(lv_obj_t *parent, const char *text, lv_event_cb_t cb)
+static void (*s_page_cb)(int);
+static void page_clicked(lv_event_t *e) { s_page_cb((int)(intptr_t)lv_event_get_user_data(e)); }
+
+static void text_cell(lv_obj_t *parent, int i, const char *text, lv_event_cb_t cb, int arg)
 {
-  lv_obj_t *b = picker_cell(parent, COLS * 3 - 1, false);
-  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)P_COUNT);
+  lv_obj_t *b = picker_cell(parent, i, false);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)arg);
   label_put(label_create(b, &inter_24, theme(TH_TEXT)), text, &inter_24, CELL_W / 2, CELL_H / 2 + 9, MIDDLE);
 }
 
-void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const settings_t *s, void (*done)(param_t))
+void picker_last(lv_obj_t *parent, const char *text, lv_event_cb_t cb, int items, int page, void (*on_page)(int))
+{
+  const int pages = picker_pages(items);
+  if (pages > 1)
+  {
+    char t[32];
+    snprintf(t, sizeof(t), "%d/%d →", page + 1, pages);
+    s_page_cb = on_page;
+    text_cell(parent, picker_cells - 2, t, page_clicked, (page + 1) % pages);
+  }
+  text_cell(parent, picker_cells - 1, text, cb, P_COUNT);
+}
+
+void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const settings_t *s, int page, void (*done)(param_t), void (*on_page)(int))
 {
   s_lang = s->lang;
   s_done = done;
   s_n = 0;
   label_put(label_create(parent, &inter_24, theme(TH_TEXT)), tr(s_lang, T_PICK), &inter_24, 16, 32, LEFT);
+  param_t item[P_COUNT];
+  int items = 0, at = 0;
   for (param_t p = 0; p < P_COUNT; p++)
   {
     // Wyłączony w ustawieniach zostaje na liście tylko wtedy, gdy to pole właśnie go pokazuje.
@@ -50,6 +73,14 @@ void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const s
     {
       continue;
     }
+    at = p == current ? items : at;
+    item[items++] = p;
+  }
+  const int per = picker_per_page(items);
+  page = page < 0 ? at / per : page;
+  for (int i = page * per; i < items && s_n < per; i++)
+  {
+    const param_t p = item[i];
     cell_t *c = &s_cell[s_n];
     lv_obj_t *b = picker_cell(parent, s_n, p == current);
     lv_obj_add_event_cb(b, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)p);
@@ -63,7 +94,7 @@ void picker_create(lv_obj_t *parent, param_t current, bool numeric_only, const s
     c->unit = label_create(b, &inter_20, theme(TH_SECONDARY));
     s_n++;
   }
-  picker_last(parent, tr(s_lang, T_CLOSE), clicked);
+  picker_last(parent, tr(s_lang, T_CLOSE), clicked, items, page, on_page);
 }
 
 void picker_update(const app_state_t *a)

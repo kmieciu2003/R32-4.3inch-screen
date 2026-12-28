@@ -23,6 +23,7 @@ static int s_page;
 static view_t s_view;
 static int s_module = -1;  // moduł otwarty na stronie Błędy
 static int s_slot;       // pole, dla którego otwarto listę
+static int s_list_page;  // strona listy parametrów; -1: ta z bieżącym
 static param_t s_param;  // otwarty w ustawieniach
 static bool s_restored;  // właśnie przywrócono układ
 static bool s_rebuild;
@@ -40,6 +41,7 @@ static void show(view_t v)
 static void on_tap(int slot)
 {
   s_slot = slot;
+  s_list_page = -1;
   show(V_PICKER);
 }
 
@@ -70,6 +72,16 @@ static void on_module(int module)
 
 static void on_closed(void) { show(V_PAGE); }
 static void on_choice(void) { show(V_CHOICE); }
+static void on_choice_open(void)
+{
+  s_list_page = 0;
+  show(V_CHOICE);
+}
+static void on_list_page(int page)
+{
+  s_list_page = page;
+  show(s_view);
+}
 static void on_param(param_t p)
 {
   s_param = p;
@@ -111,11 +123,11 @@ static void build(void)
   else if (s_view == V_PICKER)
   {
     int n;
-    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set, on_picked);
+    picker_create(s_root, page_params(s_set, s_page, &n)[s_slot], s_page == PAGE_CHART || (s_page == 0 && s_slot == 0), s_set, s_list_page, on_picked, on_list_page);
   }
   else if (s_view == V_CHOICE)
   {
-    choice_create(s_root, s_set, on_param, on_choice_done);
+    choice_create(s_root, s_set, s_list_page, on_param, on_choice_done, on_list_page);
   }
   else if (s_view == V_PARAM)
   {
@@ -123,7 +135,7 @@ static void build(void)
   }
   else
   {
-    panel_create(s_root, s_set, s_restored, on_setting, on_closed, on_choice);
+    panel_create(s_root, s_set, s_restored, on_setting, on_closed, on_choice_open);
   }
   s_restored = false;
   s_log = box_create(s_root, 784, 2, 14, 14);
