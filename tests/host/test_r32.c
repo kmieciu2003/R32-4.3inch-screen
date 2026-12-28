@@ -158,6 +158,18 @@ static void the_requested_gear_comes_before_the_engaged_one(void)
   CHECK(val(F_GEAR_REQ, 3));  // także gdy tylko on jest na ekranie
 }
 
+// Zapłon bez silnika: zegary podają -60 °C, zanim czujnik oleju zacznie mierzyć (w aucie 2026-12-28).
+static void a_temperature_below_the_sensor_range_is_no_data(void)
+{
+  reset(BIT(F_OIL) | BIT(F_OUTSIDE), false);
+  s_oil = 70;
+  run(3000);
+  CHECK(s_val[F_OIL].n == 0 && s_val[F_OUTSIDE].n > 0 && r32_up(&s_r, R32_CLUSTER));
+  s_oil = 85;
+  run(1500);
+  CHECK(val(F_OIL, -30));  // mróz to nadal pomiar
+}
+
 static void lever_tt_is_m(void)
 {
   reset(BIT(F_LEVER) | BIT(F_GEAR), false);
@@ -335,6 +347,7 @@ int main(void)
   RUN(brake_is_read_every_round_for_launch);
   RUN(the_gear_stays_quick_next_to_the_temperature);
   RUN(the_requested_gear_comes_before_the_engaged_one);
+  RUN(a_temperature_below_the_sensor_range_is_no_data);
   RUN(lever_tt_is_m);
   RUN(refused_channel_is_retried);
   RUN(a_silent_cluster_does_not_stop_the_engine);

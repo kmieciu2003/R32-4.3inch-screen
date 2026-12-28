@@ -30,6 +30,7 @@ static struct { uint32_t t; tp20_frame_t f; } s_due[256];
 static int s_due_n;
 static sim_t s_sim[SIMS];
 static int s_kmh;
+static uint8_t s_oil;
 static char s_lever[2], s_lever0[2], s_target, s_fis;
 static struct { float v; int n; uint32_t t; } s_val[F_COUNT];
 static uint32_t s_now;
@@ -58,6 +59,7 @@ static void sim_reset(void)
   s_log_n = s_due_n = 0;
   s_now = 0;
   s_kmh = 50;
+  s_oil = 140;
   memcpy(s_lever, " D", 2); memcpy(s_lever0, " D", 2);
   s_target = '3'; s_fis = 'D';
 }
@@ -101,7 +103,7 @@ static void group_answer(sim_t *s, uint32_t now, uint8_t g)
   case 0x0104: SAY(0x61, 4, 0x01, 200, 15, 0x15, 70, 189, 0x05, 10, 179, 0x05, 10, 133); break;     // 13,23 V, 33 °C
   case 0x0105: SAY(0x61, 5, 0x01, 200, 15, 0x21, 133, 20, 0x07, 100, (uint8_t)s_kmh, 0x25, 0, 5); break;
   case 0x0142: SAY(0x61, 66, 0x25, 0, 0, 0x10, 3, 3, 0x25, 0, 0, 0x25, 0, 0); break;                // hamulec 3
-  case 0x0703: SAY(0x61, 3, 0x25, 0, 0, 0x25, 0, 0, 0x05, 10, 180, 0x25, 0, 0); break;               // olej 80
+  case 0x0703: SAY(0x61, 3, 0x25, 0, 0, 0x25, 0, 0, 0x05, 20, s_oil, 0x25, 0, 0); break;             // olej 80
   case 0x0702: SAY(0x61, 2, 0x25, 0, 0, 0x13, 100, 22, 0x25, 0, 0, 0x05, 10, 112); break;               // 12 °C
   case 0x0213: SAY(0x61, 19, 0x05, 10, 185, 0x1A, 0, 67, 0x1A, 0, 64); break;                                      // DSG 85
   case 0x0214: SAY(0x61, 20, 0x11, ' ', (uint8_t)s_target, 0x11, ' ', '4', 0x11, ' ', '3'); break;

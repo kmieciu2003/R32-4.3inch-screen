@@ -10,6 +10,7 @@
 #define AUX_EVERY_MS 300      // wolne grupy zegarów i DSG; podtrzymuje też kanał (zamyka się po ~1 s ciszy)
 #define SLOW_EVERY 3          // wolna grupa silnika co tyle obiegów (gdy trwa log: w każdym)
 #define ASK_TIMEOUT_MS 3500
+#define TEMP_MIN -45          // °C; niżej to nie pomiar, np. olej -60 przed uruchomieniem silnika
 #define RATIO_AGE_MS 1000     // starsze obroty albo prędkość nie mówią, jaki jest bieg
 
 #define BIT(f) (1u << (f))
@@ -289,6 +290,10 @@ static void publish(r32_t *r, int idx, uint8_t group, const uint8_t *resp, int l
       continue;
     }
     const float v = f[FIELDS[i].field].v;
+    if (f[FIELDS[i].field].f == 0x05 && v < TEMP_MIN)
+    {
+      continue;
+    }
     if (FIELDS[i].out == F_RPM)
     {
       r->rpm = v;
