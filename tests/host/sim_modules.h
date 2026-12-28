@@ -211,7 +211,7 @@ static int requests(uint8_t module, uint8_t *groups, uint32_t *times, int max)
   return n;
 }
 
-static int count_group(uint8_t module, uint8_t group)
+__attribute__((unused)) static int count_group(uint8_t module, uint8_t group)
 {
   static uint8_t g[5000];
   int c = 0;
@@ -220,7 +220,7 @@ static int count_group(uint8_t module, uint8_t group)
   return c;
 }
 
-static int setups(uint8_t module, uint32_t *times, int max)
+__attribute__((unused)) static int setups(uint8_t module, uint32_t *times, int max)
 {
   int n = 0;
   for (int i = 0; i < s_log_n && n < max; i++)

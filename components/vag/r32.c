@@ -427,7 +427,7 @@ bool r32_poll(r32_t *r, uint32_t now, tp20_frame_t *out)
       r->ask_timed = true;
       r->ask_deadline = now + ASK_TIMEOUT_MS;
     }
-    else if (after(now, r->ask_deadline))
+    else if (!r->ch[R32_ENGINE].asked && after(now, r->ask_deadline))
     {
       r->ask = ASK_FAILED;
     }
